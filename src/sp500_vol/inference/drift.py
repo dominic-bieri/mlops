@@ -5,6 +5,13 @@ import pandas as pd
 
 from sp500_vol.common.schema import FEATURE_COLUMNS
 
+# Drift: do the last 60 days look different from the training days?
+# PSI per feature in 3 steps:
+#   1. sort the training values into 10 bins, 10 % of the days in each
+#   2. put the last 60 days into the same bins
+#   3. add up the difference per bin: 0 = same as training, bigger = more drift
+# Warning only when the PSI is higher than in 95 % of the 60-day windows in training (ADR 7)
+
 BINS = 10
 CURRENT_DAYS = 60
 # a warning when the last 60 days are rarer than 95 % of the 60-day windows in training

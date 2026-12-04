@@ -14,13 +14,15 @@ The UI must be public and cost nothing when nobody looks. An Agent Platform endp
 - Features come from the `features` table, the same values as in training
 - Baselines are fitted at training and saved in `metadata.json` next to the model
 - Drift is the PSI per feature, last 60 days against the training days. Retraining stays monthly (ADR 6)
-- Warning when the PSI is above the 95th percentile of all 60-day windows in training. A fixed 0.25 warned in 57–100 % of past windows, because volatility comes in regimes
+- Warning when the PSI is above the 95th percentile of all 60-day windows in training. A fixed 0.25 warned in 57–100 % of past windows, because volatility comes in regimes. So a calm or crisis phase like in training gives no warning
 - For live errors the API joins `predictions` with the label in `features`, once it is known
 - The API is FastAPI on Cloud Run and serves `predictions` and the registry entry of the model version
 - The UI is Streamlit as a second Cloud Run service and only calls the API
 - Both scale from 0 to 1 instance
 - Deploy on every push to `main`. New revision without traffic, smoke test, then all traffic
 - The smoke test checks the commit and a forecast, not the champion version. The API shows the version of the newest forecast, it changes with the next feature run
+
+![Drift check with PSI](../media/Drift_PSI.png)
 
 ## Consequences
 
