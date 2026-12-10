@@ -129,21 +129,23 @@ def register(registry: ModelRegistry, result: TrainingResult, run_name: str) -> 
 def notify(
     result: TrainingResult, run_name: str, current_mae: float | None, model_version: str | None
 ) -> None:
-    test_mae = result.metadata["test_mae"]["model"]
-    har_mae = result.metadata["test_mae"]["har_rv"]
+    test_mae = ", ".join(f"{name} {mae:.4f}" for name, mae in result.metadata["test_mae"].items())
     current_text = "none" if current_mae is None else f"{current_mae:.4f}"
     details = [
-        f"Test MAE: model {test_mae:.4f}, HAR-RV {har_mae:.4f}, champion {current_text}",
+        f"Test MAE: {test_mae}, champion {current_text}",
         f"Run: {run_name}",
-        f"Snapshot: {result.params['snapshot']}",
     ]
     if model_version is None:
-        github_summary("Training: no new model", ["Champion unchanged", *details])
+        github_summary("🔴 Training: no new model", ["Champion unchanged", *details])
     else:
         github_summary(
-            "Training: new model registered", [f"Version {model_version} is champion", *details]
+            "🟢 Training: new model registered", [f"Version {model_version} is champion", *details]
         )
-    github_table(f"MAE per year, stressed: VIX above {VIX_STRESSED}", result.errors_by_year)
+    github_summary("Parameters", [f"{key}: {value}" for key, value in result.params.items()])
+    github_table(
+        f"MAE per year on calm and stressed days (VIX above {VIX_STRESSED})",
+        result.errors_by_year,
+    )
 
 
 def track_and_register(result: TrainingResult) -> None:
