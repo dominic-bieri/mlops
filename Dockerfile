@@ -1,4 +1,4 @@
-FROM python:3.15.2-slim AS uv
+FROM python:3.15.3-slim AS uv
 COPY --from=ghcr.io/astral-sh/uv:0.13.17 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
@@ -12,7 +12,7 @@ RUN uv sync --locked --no-default-groups --no-editable
 FROM uv AS ui-builder
 RUN uv sync --locked --only-group ui
 
-FROM python:3.15.2-slim AS runtime
+FROM python:3.15.3-slim AS runtime
 # uid 1001 like the GitHub runner, so it can read the mounted Google credentials
 RUN groupadd --gid 1001 app && useradd --uid 1001 --gid app --no-create-home app
 WORKDIR /app
