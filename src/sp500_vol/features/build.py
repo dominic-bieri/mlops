@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 from sp500_vol.common.bigquery import BigQueryClient
-from sp500_vol.common.config import get_git_commit, is_github_actions
+from sp500_vol.common.config import get_git_commit, get_image, is_github_actions
 from sp500_vol.common.log import github_summary, github_warning, setup_logging
 from sp500_vol.common.schema import (
     FEATURE_COLUMNS,
@@ -119,6 +119,7 @@ def main() -> None:
             f"Rows: {len(features)}",
             f"Newest day: {newest}",
             f"Deleted snapshots: {', '.join(deleted) or 'none'}",
+            f"Image: {get_image()}",
         ],
     )
     check_freshness(newest, datetime.now(NEW_YORK).date())

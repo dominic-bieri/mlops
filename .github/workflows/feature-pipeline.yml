@@ -27,7 +27,7 @@ jobs:
       GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
       GCP_REGION: ${{ vars.GCP_REGION }}
       BQ_DATASET: sp500_vol
-      IMAGE: ghcr.io/${{ github.repository_owner }}/sp500-vol-features:${{ github.sha }}
+      REPOSITORY: ghcr.io/${{ github.repository_owner }}/sp500-vol-features
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -38,7 +38,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker pull "$IMAGE"
+          docker pull "$REPOSITORY:main"
+          # the digest names the exact image, main moves with each commit
+          echo "IMAGE=$(docker inspect --format '{{index .RepoDigests 0}}' "$REPOSITORY:main")" >> "$GITHUB_ENV"
 
       - uses: google-github-actions/auth@v3.0.0
         with:
@@ -48,7 +50,7 @@ jobs:
         run: >-
           docker run --rm
           -e FRED_API_KEY -e TIINGO_API_KEY -e GCP_PROJECT_ID -e GCP_REGION -e BQ_DATASET
-          -e GITHUB_ACTIONS -e GITHUB_SHA
+          -e GITHUB_ACTIONS -e IMAGE
           -v "$GITHUB_STEP_SUMMARY:/summary.md" -e GITHUB_STEP_SUMMARY=/summary.md
           -v "$GOOGLE_APPLICATION_CREDENTIALS:/creds/adc.json:ro"
           -e GOOGLE_APPLICATION_CREDENTIALS=/creds/adc.json
@@ -64,9 +66,7 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Start inference pipeline with the commit of this run
+      - name: Start inference pipeline
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh workflow run inference-pipeline.yml
-          --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" -f sha="$GITHUB_SHA"
+        run: gh workflow run inference-pipeline.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

@@ -64,7 +64,7 @@ An empty table is filled from 1993 on, and a skipped run is filled by the next o
 
 ## Docker
 
-One [`Dockerfile`](Dockerfile) with the targets `features`, `training`, `inference` and `ui`. CI pushes them to GHCR and deploys `inference` and `ui` to Cloud Run.
+One [`Dockerfile`](Dockerfile) with the targets `features`, `training`, `inference` and `ui`. CI pushes them to GHCR with the commit SHA and deploys `inference` and `ui` to Cloud Run. After the tests pass, CI also tags `features`, `training` and `inference` as `main`. The pipelines pull `main` and log its digest. If a commit has no image, they still run the last good one.
 
 ```bash
 docker build --target features -t sp500-vol-features .

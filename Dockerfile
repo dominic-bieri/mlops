@@ -24,6 +24,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
 
 FROM lightgbm AS training
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
+ARG GITHUB_SHA=local
+ENV GITHUB_SHA=$GITHUB_SHA
 USER app
 ENTRYPOINT ["python", "-m", "sp500_vol.training.train"]
 
@@ -44,5 +46,7 @@ ENTRYPOINT ["streamlit", "run", "ui/app.py", "--server.port=8080", "--server.add
 
 FROM lightgbm AS features
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
+ARG GITHUB_SHA=local
+ENV GITHUB_SHA=$GITHUB_SHA
 USER app
 ENTRYPOINT ["python", "-m", "sp500_vol.features.pipeline"]

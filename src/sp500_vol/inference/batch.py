@@ -5,7 +5,7 @@ import pandas as pd
 
 from sp500_vol.common.baselines import get_forecasts
 from sp500_vol.common.bigquery import BigQueryClient
-from sp500_vol.common.config import get_git_commit, is_github_actions
+from sp500_vol.common.config import get_git_commit, get_image, is_github_actions
 from sp500_vol.common.log import github_summary, setup_logging
 from sp500_vol.common.registry import CHAMPION, ModelRegistry, RegisteredModel
 from sp500_vol.common.schema import DRIFT_TABLE, FEATURES_TABLE, HORIZON, PREDICTIONS_TABLE
@@ -55,7 +55,10 @@ def main() -> None:
     predicted = bq.get_dates(PREDICTIONS_TABLE)
     new_days = get_new_days(features, predicted, train_end)
     if new_days.empty:
-        github_summary("Inference: no new feature day", [f"Newest day: {features['date'].max()}"])
+        github_summary(
+            "Inference: no new feature day",
+            [f"Newest day: {features['date'].max()}", f"Image: {get_image()}"],
+        )
         return
 
     predictions = make_predictions(new_days, champion)
@@ -81,6 +84,7 @@ def main() -> None:
             f"Model version: {champion.version}",
             f"New days: {len(predictions)}, backfill {predictions['backfill'].sum()}",
             f"PSI above threshold: {', '.join(drifted) or 'none'}",
+            f"Image: {get_image()}",
         ],
     )
 
