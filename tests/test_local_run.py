@@ -33,6 +33,7 @@ class FakeTracker:
     def __init__(self) -> None:
         self.run_name = ""
         self.params: dict = {}
+        self.metrics: dict = {}
 
     def init(self, **kwargs: object) -> None:
         pass
@@ -45,15 +46,16 @@ class FakeTracker:
         self.params.update(params)
 
     def log_metrics(self, metrics: dict) -> None:
-        pass
+        self.metrics.update(metrics)
 
 
-def run_training_with_test_mae(
-    monkeypatch: pytest.MonkeyPatch, summary: Path, test_mae: float
+def run_training_with_model_mae(
+    monkeypatch: pytest.MonkeyPatch, summary: Path, model_mae: float
 ) -> tuple[FakeRegistry, FakeTracker]:
     features = make_features(2000, seed=1, start="2018-01-01")
     result = train.train_and_evaluate(features, "features_test")
-    result.metadata["test_mae"]["model"] = test_mae
+    result.metadata["test_mae"]["model"] = model_mae
+    result.metadata["stressed_mae"]["model"] = model_mae
     registry = FakeRegistry(features)
     tracker = FakeTracker()
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
@@ -70,20 +72,26 @@ def test_rejected_candidate_is_stored_and_nothing_registered(
 ) -> None:
     summary = tmp_path / "summary.md"
 
-    registry, tracker = run_training_with_test_mae(monkeypatch, summary, 99.0)
+    registry, tracker = run_training_with_model_mae(monkeypatch, summary, 99.0)
 
     candidate_uri = f"gs://models/{tracker.run_name}"
+    text = summary.read_text()
     assert list(registry.files[tracker.run_name]) == ["eval_model.txt"]
     assert registry.registered == []
     assert tracker.params["candidate_uri"] == candidate_uri
     assert tracker.params["model_version"] == "none"
-    assert f"Candidate: {candidate_uri}" in summary.read_text()
+    assert tracker.metrics["model_stressed_mae"] == 99.0
+    assert f"Candidate: {candidate_uri}" in text
+    assert "Gate failed: test MAE not below HAR-RV, stressed MAE above HAR-RV" in text
+    assert "Stressed MAE (VIX above 20): model 99.0000" in text
 
 
 def test_passing_candidate_is_stored_and_registered(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    registry, tracker = run_training_with_test_mae(monkeypatch, tmp_path / "summary.md", 0.0)
+    summary = tmp_path / "summary.md"
+
+    registry, tracker = run_training_with_model_mae(monkeypatch, summary, 0.0)
 
     folder = registry.files[tracker.run_name]
     eval_booster = lgb.Booster(model_str=folder["eval_model.txt"])
@@ -92,6 +100,7 @@ def test_passing_candidate_is_stored_and_registered(
     assert tracker.params["model_version"] == "4"
     assert served_booster.num_trees() == eval_booster.num_trees()
     assert folder["model.txt"] != folder["eval_model.txt"]
+    assert "Gate: all conditions passed" in summary.read_text()
 
 
 def test_local_training_tracks_and_registers_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

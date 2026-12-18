@@ -5,7 +5,7 @@ from sklearn.metrics import mean_absolute_error
 
 from sp500_vol.common.schema import FEATURE_COLUMNS, LABEL_COLUMN
 from sp500_vol.training.model import fit_model, refit_model
-from sp500_vol.training.train import train_and_evaluate
+from sp500_vol.training.train import VIX_STRESSED, train_and_evaluate
 
 
 def test_same_result_on_every_run() -> None:
@@ -83,3 +83,25 @@ def test_errors_by_year_has_split_and_day_counts() -> None:
     test_rows = table[table["split"] == "test"]
     assert test_rows["n"].sum() == len(result.test)
     assert {"model", "har_rv", "n"} <= set(table.columns)
+
+
+def test_stressed_mae_equals_test_mae_when_every_test_day_is_stressed() -> None:
+    features = make_features(2000, seed=1, start="2018-01-01")
+    features["vix"] = 25.0
+
+    result = train_and_evaluate(features, "features_test")
+
+    assert result.metadata["stressed_mae"] == result.metadata["test_mae"]
+
+
+def test_calm_test_days_do_not_change_stressed_mae() -> None:
+    features = make_features(2000, seed=1, start="2018-01-01")
+    result = train_and_evaluate(features, "features_test")
+    changed = features.copy()
+    calm_test_days = result.test.index[result.test["vix"] <= VIX_STRESSED]
+    changed.loc[calm_test_days, LABEL_COLUMN] += 100
+
+    changed_result = train_and_evaluate(changed, "features_test")
+
+    assert changed_result.metadata["stressed_mae"] == result.metadata["stressed_mae"]
+    assert changed_result.metadata["test_mae"] != result.metadata["test_mae"]

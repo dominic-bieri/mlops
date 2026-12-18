@@ -11,32 +11,47 @@ from sp500_vol.training.model import refit_model
 from sp500_vol.training.train import (
     MAX_MODEL_AGE,
     get_current_mae,
+    get_failed_conditions,
     get_windows,
-    should_register,
 )
 
 
 @pytest.mark.parametrize(
-    ("test_mae", "har_mae", "current_mae", "expected"),
+    ("test_mae", "har_mae", "stressed_mae", "stressed_har_mae", "current_mae", "expected"),
     [
-        (2.88, 3.28, None, True),
-        (3.30, 3.28, None, False),
-        (2.86, 3.25, 2.86, True),
-        (2.87, 3.25, 2.86, False),
-        (3.30, 3.25, 3.50, False),
+        (2.88, 3.28, 4.00, 4.50, None, []),
+        (2.88, 3.28, 4.00, 4.50, 2.86, []),
+        (3.30, 3.28, 4.00, 4.50, None, ["test MAE not below HAR-RV"]),
+        (3.28, 3.28, 4.00, 4.50, None, ["test MAE not below HAR-RV"]),
+        (2.88, 3.28, 4.60, 4.50, None, ["stressed MAE above HAR-RV"]),
+        (2.88, 3.28, 4.50, 4.50, None, []),
+        (1.02, 3.28, 4.00, 4.50, 1.00, []),
+        (1.021, 3.28, 4.00, 4.50, 1.00, ["test MAE more than 2 % above champion"]),
+        (3.30, 3.25, 4.00, 4.50, 3.50, ["test MAE not below HAR-RV"]),
     ],
     ids=[
-        "no current, beats HAR",
-        "no current, loses to HAR",
-        "tie with current",
-        "worse than current",
-        "beats current, loses to HAR",
+        "no champion, all pass",
+        "close to champion, all pass",
+        "loses to HAR",
+        "tie with HAR",
+        "loses to HAR on stressed days",
+        "tie with HAR on stressed days",
+        "2 % above champion",
+        "2.1 % above champion",
+        "beats champion, loses to HAR",
     ],
 )
-def test_should_register(
-    test_mae: float, har_mae: float, current_mae: float | None, expected: bool
+def test_failed_conditions(
+    test_mae: float,
+    har_mae: float,
+    stressed_mae: float,
+    stressed_har_mae: float,
+    current_mae: float | None,
+    expected: list[str],
 ) -> None:
-    assert should_register(test_mae, har_mae, current_mae) == expected
+    failed = get_failed_conditions(test_mae, har_mae, stressed_mae, stressed_har_mae, current_mae)
+
+    assert failed == expected
 
 
 def make_current(booster: lgb.Booster, age: timedelta) -> RegisteredModel:
