@@ -1,8 +1,10 @@
 import os
 
+import altair as alt
 import pandas as pd
 import requests
 import streamlit as st
+from live_error import ERROR_LINES, WINDOW, get_live_error
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000")
 # name in the API: label, color; Model and Actual stand out, baselines muted
@@ -53,6 +55,30 @@ def label(name: str) -> str:
     return LINES[name][0]
 
 
+def make_live_error_chart(error: pd.DataFrame) -> alt.LayerChart:
+    curves = error.melt(id_vars="date", value_vars=ERROR_LINES, var_name="line", value_name="mae")
+    curves["line"] = curves["line"].map(label)
+    labels = []
+    colors = []
+    for name in ERROR_LINES:
+        labels.append(label(name))
+        colors.append(LINES[name][1])
+    scale = alt.Scale(domain=labels, range=colors)
+    x = alt.X("date:T", title=None)
+    y = alt.Y("mae:Q", title="MAE (pp)")
+    color = alt.Color("line:N", scale=scale, title=None)
+    mae_lines = alt.Chart(curves).mark_line()
+    mae_lines = mae_lines.encode(x=x, y=y, color=color)
+
+    changes = error[error["new_version"]].copy()
+    changes["text"] = "v" + changes["model_version"]
+    rules = alt.Chart(changes).mark_rule(strokeDash=[4, 4], color="gray")
+    rules = rules.encode(x="date:T")
+    versions = alt.Chart(changes).mark_text(align="left", dx=4, dy=8, color="gray")
+    versions = versions.encode(x="date:T", y=alt.value(0), text="text:N")
+    return mae_lines + rules + versions
+
+
 st.metric("Forecast", f"{forecast['model']:.1f} %")
 # 2026-11-14T15:01:30Z -> 2026-11-14 15:01
 predicted_at = forecast["predicted_at"][:16].replace("T", " ")
@@ -84,6 +110,18 @@ else:
     st.info("Select at least one line.")
 
 is_live = ~rows["backfill"].astype(bool)
+
+st.caption(
+    f"Live error: MAE of the last {WINDOW} evaluated live forecasts, all model versions. "
+    "Dashed line: new model version."
+)
+error = get_live_error(rows)
+if error.empty:
+    st.info(f"The curve starts after {WINDOW} evaluated live forecasts.")
+else:
+    live_error_chart = make_live_error_chart(error)
+    st.altair_chart(live_error_chart, width="stretch")
+
 live = rows[is_live & (rows["model_version"] == model["model_version"])]
 mae = pd.DataFrame(
     [model["test_mae"], model["live_mae"]],
