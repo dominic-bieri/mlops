@@ -47,10 +47,10 @@ def fake_registry(
     return ModelRegistry()
 
 
-def model_text(columns: list[str] = FEATURE_COLUMNS) -> str:
+def model_text(columns: list[str] = FEATURE_COLUMNS, trees: int = 5) -> str:
     train = make_features(200, seed=1)
     renamed = train[FEATURE_COLUMNS].set_axis(columns, axis=1)
-    model = lgb.LGBMRegressor(n_estimators=5, verbose=-1).fit(renamed, train[LABEL_COLUMN])
+    model = lgb.LGBMRegressor(n_estimators=trees, verbose=-1).fit(renamed, train[LABEL_COLUMN])
     return model.booster_.model_to_string()
 
 
@@ -64,6 +64,38 @@ def test_load_returns_version_metadata_and_booster(monkeypatch: pytest.MonkeyPat
     assert champion.created == CREATED
     assert champion.metadata == {"a": 1}
     assert champion.booster.feature_name() == FEATURE_COLUMNS
+
+
+def test_load_for_gate_returns_eval_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    files = {
+        "model.txt": model_text(trees=5),
+        "eval_model.txt": model_text(trees=7),
+        "metadata.json": "{}",
+    }
+
+    champion = fake_registry(monkeypatch, files).load(CHAMPION, eval_model=True)
+
+    assert champion.booster.num_trees() == 7
+
+
+def test_load_for_gate_without_eval_model_returns_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    files = {"model.txt": model_text(trees=5), "metadata.json": "{}"}
+
+    champion = fake_registry(monkeypatch, files).load(CHAMPION, eval_model=True)
+
+    assert champion.booster.num_trees() == 5
+
+
+def test_load_returns_model_not_eval_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    files = {
+        "model.txt": model_text(trees=5),
+        "eval_model.txt": model_text(trees=7),
+        "metadata.json": "{}",
+    }
+
+    champion = fake_registry(monkeypatch, files).load(CHAMPION)
+
+    assert champion.booster.num_trees() == 5
 
 
 def test_no_model(monkeypatch: pytest.MonkeyPatch) -> None:

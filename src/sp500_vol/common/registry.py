@@ -38,8 +38,8 @@ class ModelRegistry:
         # created by Terraform (storage.tf)
         self.bucket = self.client.bucket(f"{project}-models")
 
-    # version is a version id or an alias
-    def load(self, version: str) -> RegisteredModel | None:
+    # version is a version id or an alias, the gate loads the eval model (ADR 6)
+    def load(self, version: str, eval_model: bool = False) -> RegisteredModel | None:
         parent = self._get_parent()
         if parent is None:
             logger.info("no model %s", MODEL_NAME)
@@ -47,7 +47,8 @@ class ModelRegistry:
         try:
             registered = aiplatform.Model(f"{parent}@{version}")
             metadata = json.loads(self._download(registered, METADATA_FILE))
-            booster = lgb.Booster(model_str=self._download(registered, MODEL_FILE))
+            model_text = self._download_model(registered, eval_model)
+            booster = lgb.Booster(model_str=model_text)
         except NotFound:
             logger.info("model %s@%s or its files not found", MODEL_NAME, version)
             return None
@@ -110,6 +111,15 @@ class ModelRegistry:
         if len(models) > 1:
             raise RuntimeError(f"{len(models)} models named {MODEL_NAME}, keep one")
         return models[0].resource_name
+
+    def _download_model(self, registered: aiplatform.Model, eval_model: bool) -> str:
+        if eval_model:
+            try:
+                return self._download(registered, EVAL_MODEL_FILE)
+            except NotFound:
+                # v1-v8: model.txt is their eval model (ADR 6)
+                logger.info("version %s has no eval model", registered.version_id)
+        return self._download(registered, MODEL_FILE)
 
     def _download(self, registered: aiplatform.Model, file: str) -> str:
         blob = storage.Blob.from_uri(f"{registered.uri}/{file}", client=self.client)

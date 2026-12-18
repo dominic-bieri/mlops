@@ -2,6 +2,7 @@ from contextlib import nullcontext
 from datetime import date
 from pathlib import Path
 
+import lightgbm as lgb
 import pandas as pd
 import pytest
 from fake_data import FakeRegistry, make_features
@@ -72,7 +73,7 @@ def test_rejected_candidate_is_stored_and_nothing_registered(
     registry, tracker = run_training_with_test_mae(monkeypatch, summary, 99.0)
 
     candidate_uri = f"gs://models/{tracker.run_name}"
-    assert registry.candidates == [tracker.run_name]
+    assert list(registry.files[tracker.run_name]) == ["eval_model.txt"]
     assert registry.registered == []
     assert tracker.params["candidate_uri"] == candidate_uri
     assert tracker.params["model_version"] == "none"
@@ -84,9 +85,13 @@ def test_passing_candidate_is_stored_and_registered(
 ) -> None:
     registry, tracker = run_training_with_test_mae(monkeypatch, tmp_path / "summary.md", 0.0)
 
-    assert registry.candidates == [tracker.run_name]
+    folder = registry.files[tracker.run_name]
+    eval_booster = lgb.Booster(model_str=folder["eval_model.txt"])
+    served_booster = lgb.Booster(model_str=folder["model.txt"])
     assert registry.registered == [tracker.run_name]
     assert tracker.params["model_version"] == "4"
+    assert served_booster.num_trees() == eval_booster.num_trees()
+    assert folder["model.txt"] != folder["eval_model.txt"]
 
 
 def test_local_training_tracks_and_registers_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

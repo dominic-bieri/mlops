@@ -11,8 +11,11 @@ Fixed dates (train until 2020, test from 2024) don't work with monthly retrainin
 - Retraining once a month on the newest `features` snapshot (ADR 2). A week only adds 5 rows
 - cron-job.org starts it on the 1st at 12:00 New York time, after the feature pipeline (ADR 5)
 - Rolling split. Test is the last 12 months, val the 24 months before and train everything before. 5 trading days gap between them
-- Val only chooses the number of trees. Then the model is trained again on train and val
-- Registered only if the test MAE is lower than HAR-RV and not higher than the current model (alias `champion`) on the same test months. On a tie the newer data wins
+- Val only chooses the number of trees. Then the eval model is trained again on train and val
+- Gate and test MAE only use eval models
+- Registered only if the eval model's test MAE is lower than HAR-RV and not higher than the eval model of the current model (alias `champion`) on the same test months. On a tie the newer data wins
+- After the gate, the served model is trained with the same number of trees on all labelled days, HAR-RV and VIX factor too. `train_end` is its newest label day
+- The version stores `model.txt` (served, used by inference) and `eval_model.txt` (used by the gate). Older versions have only `model.txt`, which is their eval model
 - The current model only counts if it is younger than 6 months, so an old model can't block new ones forever
 - Saved as LightGBM text file, so it loads with any LightGBM version
 - Each run is logged in Agent Platform Experiments, not MLflow or W&B. Same Google Cloud project as data and Model Registry, no own server, no extra login
@@ -24,7 +27,7 @@ Fixed dates (train until 2020, test from 2024) don't work with monthly retrainin
 
 - Same code each month, only the dates move
 - Test data is never used for training or to choose parameters
-- The current model has not seen the new test window, so the comparison is fair
-- The newest 12 months are not in the model
+- The current eval model has not seen the new test window, so the comparison is fair
+- The served model contains the newest labelled days, but has no test score of its own. Its score is the live error
 - If the features change or the current model is too old, only HAR-RV counts
 - For a rollback, move the alias `champion` back to an older version

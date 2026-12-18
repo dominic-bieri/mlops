@@ -24,7 +24,8 @@ VIX_STRESSED = 20
 
 @dataclass
 class TrainingResult:
-    model: lgb.LGBMRegressor
+    eval_model: lgb.LGBMRegressor
+    labelled: pd.DataFrame
     params: dict
     test: pd.DataFrame
     metadata: dict
@@ -78,6 +79,7 @@ def get_windows(train: pd.DataFrame, val: pd.DataFrame, test: pd.DataFrame) -> d
 
 
 def train_and_evaluate(features: pd.DataFrame, snapshot: str) -> TrainingResult:
+    labelled = features.dropna(subset=[LABEL_COLUMN])
     train, val, test = split(features)
 
     # fitted on train, val only chooses the trees (ADR 4)
@@ -85,10 +87,10 @@ def train_and_evaluate(features: pd.DataFrame, snapshot: str) -> TrainingResult:
     val_errors = get_errors_by_year(val, tuned.booster_, get_baselines(train), "val")
 
     train_val = pd.concat([train, val])
-    model = refit_model(train_val, tuned.best_iteration_)
-    baselines = get_baselines(train_val)
-    errors = get_errors(test, model.booster_, baselines)
-    test_errors = get_errors_by_year(test, model.booster_, baselines, "test")
+    eval_model = refit_model(train_val, tuned.best_iteration_)
+    eval_baselines = get_baselines(train_val)
+    errors = get_errors(test, eval_model.booster_, eval_baselines)
+    test_errors = get_errors_by_year(test, eval_model.booster_, eval_baselines, "test")
     errors_by_year = pd.concat([val_errors, test_errors], ignore_index=True)
     logger.info("mae per year:\n%s", errors_by_year.to_string(index=False))
     params = {
@@ -98,16 +100,18 @@ def train_and_evaluate(features: pd.DataFrame, snapshot: str) -> TrainingResult:
         **get_windows(train, val, test),
         "features": ",".join(FEATURE_COLUMNS),
         "trees": tuned.best_iteration_,
-        "learning_rate": model.learning_rate,
-        "num_leaves": model.num_leaves,
-        "min_child_samples": model.min_child_samples,
+        "learning_rate": eval_model.learning_rate,
+        "num_leaves": eval_model.num_leaves,
+        "min_child_samples": eval_model.min_child_samples,
     }
-    train_end = str(train_val["date"].max())
+    # served model, test_mae from the eval model (ADR 6)
+    train_end = str(labelled["date"].max())
+    baselines = get_baselines(labelled)
     metadata = {"train_end": train_end, "test_mae": errors.mean().to_dict(), **baselines}
     logger.info(
         "test mae: %s", {key: round(value, 4) for key, value in metadata["test_mae"].items()}
     )
-    return TrainingResult(model, params, test, metadata, errors_by_year)
+    return TrainingResult(eval_model, labelled, params, test, metadata, errors_by_year)
 
 
 def register(registry: ModelRegistry, result: TrainingResult, run_name: str) -> str:
@@ -123,7 +127,9 @@ def register(registry: ModelRegistry, result: TrainingResult, run_name: str) -> 
         "git_commit": params["git_commit"],
         "snapshot": params["snapshot"],
     }
-    return registry.register(result.model, run_name, description, labels)
+    # only after the gate (ADR 6)
+    served_model = refit_model(result.labelled, params["trees"])
+    return registry.register(served_model, run_name, description, labels)
 
 
 def notify(
@@ -160,11 +166,12 @@ def track_and_register(result: TrainingResult) -> None:
     run_name = datetime.now(UTC).strftime("run-%Y%m%d-%H%M%S")
     test_mae = result.metadata["test_mae"]
 
-    current_mae = get_current_mae(registry.load(CHAMPION), result.test)
+    current = registry.load(CHAMPION, eval_model=True)
+    current_mae = get_current_mae(current, result.test)
 
     with aiplatform.start_run(run_name):
         # before the gate, rejected candidates too (ADR 2)
-        candidate_uri = registry.store_candidate(result.model, result.metadata, run_name)
+        candidate_uri = registry.store_candidate(result.eval_model, result.metadata, run_name)
         aiplatform.log_params(result.params)
         aiplatform.log_params({"candidate_uri": candidate_uri})
         aiplatform.log_metrics({f"{name}_test_mae": mae for name, mae in test_mae.items()})

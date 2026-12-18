@@ -55,8 +55,21 @@ def test_train_and_evaluate_beats_20_day_baseline() -> None:
 
     result = train_and_evaluate(features, "features_test")
 
-    assert result.model.booster_.num_trees() == result.params["trees"]
+    assert result.eval_model.booster_.num_trees() == result.params["trees"]
     assert result.metadata["test_mae"]["model"] < result.metadata["test_mae"]["rv_20d"]
+
+
+def test_eval_model_never_trained_on_test_window() -> None:
+    features = make_features(2000, seed=1, start="2018-01-01")
+    result = train_and_evaluate(features, "features_test")
+    changed = features.copy()
+    changed.loc[result.test.index, LABEL_COLUMN] += 100
+
+    changed_result = train_and_evaluate(changed, "features_test")
+
+    prediction = result.eval_model.predict(result.test[FEATURE_COLUMNS])
+    changed_prediction = changed_result.eval_model.predict(result.test[FEATURE_COLUMNS])
+    assert np.array_equal(prediction, changed_prediction)
 
 
 def test_errors_by_year_has_split_and_day_counts() -> None:

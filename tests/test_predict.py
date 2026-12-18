@@ -1,5 +1,3 @@
-from datetime import date
-
 import numpy as np
 from fake_data import make_features
 from sklearn.linear_model import LinearRegression
@@ -24,13 +22,14 @@ def test_forecasts_with_saved_baselines_match_training() -> None:
     assert np.allclose(df["rv_20d"], test["rv_20d"])
 
 
-def test_metadata_has_baselines_and_train_end() -> None:
+def test_metadata_has_baselines_and_train_end_of_served_model() -> None:
     features = make_features(2000, seed=1, start="2018-01-01")
+    features.loc[features.index[-5:], LABEL_COLUMN] = None
 
     metadata = train_and_evaluate(features, "features_test").metadata
 
     assert set(metadata["har_coef"]) == set(HAR_COLUMNS)
-    assert date.fromisoformat(metadata["train_end"]) < features["date"].max()
+    assert metadata["train_end"] == str(features["date"].iloc[-6])
     assert set(metadata["test_mae"]) == {"model", "rv_20d", "har_rv", "vix_scaled"}
 
 

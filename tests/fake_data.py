@@ -1,5 +1,6 @@
 from datetime import UTC, datetime
 
+import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
@@ -51,16 +52,19 @@ class FakeRegistry:
         metadata = {"train_end": str(train_days["date"].max()), **get_baselines(train_days)}
         created = datetime.now(UTC)
         self.champion = RegisteredModel("3", {"run": "run-1"}, created, metadata, booster)
-        self.candidates: list[str] = []
+        self.files: dict[str, dict[str, str]] = {}
         self.registered: list[str] = []
 
-    def load(self, version: str) -> RegisteredModel | None:
+    def load(self, version: str, eval_model: bool = False) -> RegisteredModel | None:
         return self.champion
 
-    def store_candidate(self, model: object, metadata: dict, run_name: str) -> str:
-        self.candidates.append(run_name)
+    def store_candidate(self, model: lgb.LGBMRegressor, metadata: dict, run_name: str) -> str:
+        self.files[run_name] = {"eval_model.txt": model.booster_.model_to_string()}
         return f"gs://models/{run_name}"
 
-    def register(self, model: object, run_name: str, description: str, labels: dict) -> str:
+    def register(
+        self, model: lgb.LGBMRegressor, run_name: str, description: str, labels: dict
+    ) -> str:
+        self.files[run_name]["model.txt"] = model.booster_.model_to_string()
         self.registered.append(run_name)
         return "4"
