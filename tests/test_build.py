@@ -1,9 +1,12 @@
+from datetime import UTC, datetime
+from pathlib import Path
+
 import pandas as pd
 import pytest
 from fake_data import make_data
 
 from sp500_vol.common.schema import FEATURE_COLUMNS, HORIZON, LABEL_COLUMN
-from sp500_vol.features import build
+from sp500_vol.features import build, validate
 from sp500_vol.features.build import (
     RV_WINDOWS,
     VIX_CHANGE_DAYS,
@@ -123,12 +126,16 @@ class FakeBigQuery:
     def __init__(self) -> None:
         self.sp500, self.vix = make_data()
         self.written_tables = []
+        self.snapshots = []
 
     def read_table(self, table: str) -> pd.DataFrame:
         return self.sp500 if table == "sp500" else self.vix
 
     def replace_all(self, df: pd.DataFrame, table: str) -> None:
         self.written_tables.append(table)
+
+    def create_snapshot(self, table: str, snapshot: str, description: str) -> None:
+        self.snapshots.append(snapshot)
 
 
 def test_local_build_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -139,3 +146,44 @@ def test_local_build_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     build.main()
 
     assert bq.written_tables == []
+
+
+# newest fake day is Mon 2024-05-20, times are afternoon in New York
+ONE_DAY_BEHIND = datetime(2024, 5, 22, 21, 0, tzinfo=UTC)
+TWO_DAYS_BEHIND = datetime(2024, 5, 23, 21, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def summary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    path = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(path))
+    monkeypatch.setattr(validate, "MIN_FEATURE_ROWS", 10)
+    monkeypatch.setattr(build, "delete_old_snapshots", lambda bq, today: ["features_old"])
+    return path
+
+
+def test_stale_run_writes_nothing(summary: Path) -> None:
+    bq = FakeBigQuery()
+
+    with pytest.raises(ValueError, match="2 trading day"):
+        build.run(bq, TWO_DAYS_BEHIND)
+
+    assert bq.written_tables == []
+    assert bq.snapshots == []
+    assert not summary.exists()
+
+
+def test_run_one_day_behind_writes_and_warns(summary: Path, capsys: pytest.CaptureFixture) -> None:
+    bq = FakeBigQuery()
+
+    build.run(bq, ONE_DAY_BEHIND)
+
+    assert bq.written_tables == ["features"]
+    assert bq.snapshots == ["features_20240522_210000"]
+    assert capsys.readouterr().out.startswith("::warning title=Features: not fresh::")
+    text = summary.read_text()
+    assert "Snapshot: features_20240522_210000" in text
+    assert "Rows: 40" in text
+    assert "Newest day: 2024-05-20" in text
+    assert "Deleted snapshots: features_old" in text

@@ -94,8 +94,10 @@ def get_snapshot_name(built_at: datetime) -> str:
 
 
 def main() -> None:
-    bq = BigQueryClient()
+    run(BigQueryClient(), datetime.now(UTC))
 
+
+def run(bq: BigQueryClient, now: datetime) -> None:
     sp500 = bq.read_table(SP500_TABLE)
     vix = bq.read_table(VIX_TABLE)
     features = build_features(sp500, vix)
@@ -105,13 +107,15 @@ def main() -> None:
         logger.info("local run, nothing written")
         return
 
-    now = datetime.now(UTC)
+    # check before writing, a stale run leaves no snapshot for training
     validate_features(features, now.date())
+    newest = features["date"].max()
+    check_freshness(newest, now.astimezone(NEW_YORK).date())
+
     bq.replace_all(features, FEATURES_TABLE)
     snapshot = get_snapshot_name(now)
     bq.create_snapshot(FEATURES_TABLE, snapshot, f"commit {get_git_commit()}")
     deleted = clean_up_snapshots(bq, now.date())
-    newest = features["date"].max()
     github_summary(
         "Features: new snapshot",
         [
@@ -122,7 +126,6 @@ def main() -> None:
             f"Image: {get_image()}",
         ],
     )
-    check_freshness(newest, datetime.now(NEW_YORK).date())
 
 
 if __name__ == "__main__":
