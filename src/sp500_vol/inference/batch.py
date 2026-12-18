@@ -45,9 +45,11 @@ def make_drift(features: pd.DataFrame, champion: RegisteredModel) -> pd.DataFram
 
 
 def main() -> None:
-    bq = BigQueryClient()
+    run_batch(BigQueryClient(), ModelRegistry())
+
+
+def run_batch(bq: BigQueryClient, registry: ModelRegistry) -> None:
     features = bq.read_table(FEATURES_TABLE)
-    registry = ModelRegistry()
     champion = registry.load(CHAMPION)
     if champion is None:
         raise RuntimeError("no model, run the training pipeline first")

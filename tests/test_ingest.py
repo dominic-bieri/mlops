@@ -6,6 +6,8 @@ import pytest
 from sp500_vol.features import ingest
 from sp500_vol.features.ingest import BACKFILL_START, get_end, get_start, only_new
 
+NOW = datetime(2024, 3, 16, 14, 0, tzinfo=UTC)
+
 
 def fake_vix(start: date, end: date) -> pd.DataFrame:
     return pd.DataFrame({"date": [date(2024, 3, 15)], "close": [13.2]})
@@ -67,10 +69,9 @@ def test_failed_fetch_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     bq = FakeBigQuery()
     monkeypatch.setattr(ingest, "fetch_vix", fake_vix)
     monkeypatch.setattr(ingest, "fetch_spy", failing_spy)
-    monkeypatch.setattr(ingest, "BigQueryClient", lambda: bq)
 
     with pytest.raises(RuntimeError):
-        ingest.main()
+        ingest.ingest(bq, NOW)
 
     assert bq.written_tables == []
 
@@ -79,10 +80,9 @@ def test_invalid_data_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     bq = FakeBigQuery()
     monkeypatch.setattr(ingest, "fetch_vix", fake_vix)
     monkeypatch.setattr(ingest, "fetch_spy", bad_spy)
-    monkeypatch.setattr(ingest, "BigQueryClient", lambda: bq)
 
     with pytest.raises(ValueError):
-        ingest.main()
+        ingest.ingest(bq, NOW)
 
     assert bq.written_tables == []
 

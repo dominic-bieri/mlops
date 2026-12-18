@@ -39,15 +39,16 @@ def test_no_snapshots_nothing_to_delete() -> None:
     assert get_snapshots_to_delete([], set(), TODAY) == []
 
 
-def test_failed_cleanup_only_warns(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
-) -> None:
-    def fail(*args: object) -> list[str]:
-        raise PermissionError("no access to the registry")
+def test_failed_cleanup_only_warns(capsys: pytest.CaptureFixture) -> None:
+    class NoAccessRegistry:
+        def get_used_snapshots(self) -> set[str]:
+            raise PermissionError("no access to the registry")
 
-    monkeypatch.setattr(build, "delete_old_snapshots", fail)
+    class SnapshotsOnly:
+        def get_snapshots(self, prefix: str) -> list[str]:
+            return ["features_20250101_150000"]
 
-    deleted = build.clean_up_snapshots(None, TODAY)
+    deleted = build.clean_up_snapshots(SnapshotsOnly(), NoAccessRegistry(), TODAY)
 
     assert deleted == []
     out = capsys.readouterr().out

@@ -32,9 +32,9 @@ def get_snapshots_to_delete(snapshots: list[str], used: set[str], today: date) -
     return to_delete
 
 
-def delete_old_snapshots(bq: BigQueryClient, today: date) -> list[str]:
+def delete_old_snapshots(bq: BigQueryClient, registry: ModelRegistry, today: date) -> list[str]:
     snapshots = bq.get_snapshots(SNAPSHOT_PREFIX)
-    used = ModelRegistry().get_used_snapshots()
+    used = registry.get_used_snapshots()
     to_delete = get_snapshots_to_delete(snapshots, used, today)
     for name in to_delete:
         bq.delete_snapshot(name)

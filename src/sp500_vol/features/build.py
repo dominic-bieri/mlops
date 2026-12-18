@@ -7,6 +7,7 @@ import pandas as pd
 from sp500_vol.common.bigquery import BigQueryClient
 from sp500_vol.common.config import get_git_commit, get_image, is_github_actions
 from sp500_vol.common.log import github_summary, github_warning, setup_logging
+from sp500_vol.common.registry import ModelRegistry
 from sp500_vol.common.schema import (
     FEATURE_COLUMNS,
     FEATURES_TABLE,
@@ -78,9 +79,9 @@ def build_features(sp500: pd.DataFrame, vix: pd.DataFrame) -> pd.DataFrame:
     return df[columns].reset_index(drop=True)
 
 
-def clean_up_snapshots(bq: BigQueryClient, today: date) -> list[str]:
+def clean_up_snapshots(bq: BigQueryClient, registry: ModelRegistry, today: date) -> list[str]:
     try:
-        return delete_old_snapshots(bq, today)
+        return delete_old_snapshots(bq, registry, today)
     except Exception as e:
         logger.exception("snapshot cleanup failed")
         github_warning("Features: snapshot cleanup failed", type(e).__name__)
@@ -88,12 +89,10 @@ def clean_up_snapshots(bq: BigQueryClient, today: date) -> list[str]:
 
 
 def main() -> None:
-    bq = BigQueryClient()
-    now = datetime.now(UTC)
-    update_feature_store(bq, now)
+    update_feature_store(BigQueryClient(), ModelRegistry(), datetime.now(UTC))
 
 
-def update_feature_store(bq: BigQueryClient, now: datetime) -> None:
+def update_feature_store(bq: BigQueryClient, registry: ModelRegistry, now: datetime) -> None:
     sp500 = bq.read_table(SP500_TABLE)
     vix = bq.read_table(VIX_TABLE)
     features = build_features(sp500, vix)
@@ -112,7 +111,7 @@ def update_feature_store(bq: BigQueryClient, now: datetime) -> None:
     bq.replace_all(features, FEATURES_TABLE)
     snapshot = get_snapshot_name(now)
     bq.create_snapshot(FEATURES_TABLE, snapshot, f"commit {get_git_commit()}")
-    deleted = clean_up_snapshots(bq, now.date())
+    deleted = clean_up_snapshots(bq, registry, now.date())
     github_summary(
         "Features: new snapshot",
         [

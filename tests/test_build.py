@@ -126,7 +126,7 @@ class FakeBigQuery:
     def __init__(self) -> None:
         self.sp500, self.vix = make_data()
         self.written_tables = []
-        self.snapshots = []
+        self.snapshots = ["features_20240101_210000"]
 
     def read_table(self, table: str) -> pd.DataFrame:
         return self.sp500 if table == "sp500" else self.vix
@@ -137,13 +137,23 @@ class FakeBigQuery:
     def create_snapshot(self, table: str, snapshot: str, description: str) -> None:
         self.snapshots.append(snapshot)
 
+    def get_snapshots(self, prefix: str) -> list[str]:
+        return self.snapshots
+
+    def delete_snapshot(self, snapshot: str) -> None:
+        self.snapshots.remove(snapshot)
+
+
+class FakeRegistry:
+    def get_used_snapshots(self) -> set[str]:
+        return set()
+
 
 def test_local_build_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     bq = FakeBigQuery()
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    monkeypatch.setattr(build, "BigQueryClient", lambda: bq)
 
-    build.main()
+    build.update_feature_store(bq, FakeRegistry(), ONE_DAY_BEHIND)
 
     assert bq.written_tables == []
 
@@ -158,7 +168,6 @@ def github_run_summary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(path))
     monkeypatch.setattr(validate, "MIN_FEATURE_ROWS", 10)
-    monkeypatch.setattr(build, "delete_old_snapshots", lambda bq, today: ["features_old"])
     return path
 
 
@@ -166,10 +175,10 @@ def test_stale_run_writes_nothing(github_run_summary: Path) -> None:
     bq = FakeBigQuery()
 
     with pytest.raises(ValueError, match="2 trading day"):
-        build.update_feature_store(bq, TWO_DAYS_BEHIND)
+        build.update_feature_store(bq, FakeRegistry(), TWO_DAYS_BEHIND)
 
     assert bq.written_tables == []
-    assert bq.snapshots == []
+    assert bq.snapshots == ["features_20240101_210000"]
     assert not github_run_summary.exists()
 
 
@@ -178,7 +187,7 @@ def test_run_one_day_behind_writes_and_warns(
 ) -> None:
     bq = FakeBigQuery()
 
-    build.update_feature_store(bq, ONE_DAY_BEHIND)
+    build.update_feature_store(bq, FakeRegistry(), ONE_DAY_BEHIND)
 
     assert bq.written_tables == ["features"]
     assert bq.snapshots == ["features_20240522_210000"]
@@ -187,4 +196,4 @@ def test_run_one_day_behind_writes_and_warns(
     assert "Snapshot: features_20240522_210000" in text
     assert "Rows: 40" in text
     assert "Newest day: 2024-05-20" in text
-    assert "Deleted snapshots: features_old" in text
+    assert "Deleted snapshots: features_20240101_210000" in text

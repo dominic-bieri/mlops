@@ -43,9 +43,12 @@ def append_new(
 
 
 def main() -> None:
-    bq = BigQueryClient()
-    end = get_end(datetime.now(UTC))
-    loaded_at = pd.Timestamp.now(tz="UTC")
+    ingest(BigQueryClient(), datetime.now(UTC))
+
+
+def ingest(bq: BigQueryClient, now: datetime) -> None:
+    end = get_end(now)
+    loaded_at = pd.Timestamp(now)
 
     vix_dates = bq.get_dates(VIX_TABLE)
     sp500_dates = bq.get_dates(SP500_TABLE)

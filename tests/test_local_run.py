@@ -59,10 +59,8 @@ def run_training_with_model_mae(
     registry = FakeRegistry(features)
     tracker = FakeTracker()
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    monkeypatch.setattr(train, "ModelRegistry", lambda: registry)
-    monkeypatch.setattr(train, "aiplatform", tracker)
 
-    train.track_and_register(result)
+    train.track_and_register(result, registry, tracker)
 
     return registry, tracker
 
@@ -120,10 +118,8 @@ def test_local_inference_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None
     bq = FakeBigQuery(features)
     registry = FakeRegistry(features)
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    monkeypatch.setattr(batch, "BigQueryClient", lambda: bq)
-    monkeypatch.setattr(batch, "ModelRegistry", lambda: registry)
 
-    batch.main()
+    batch.run_batch(bq, registry)
 
     assert bq.written_tables == []
 
@@ -135,9 +131,7 @@ def test_inference_in_github_actions_writes_predictions_and_drift(
     bq = FakeBigQuery(features)
     registry = FakeRegistry(features)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    monkeypatch.setattr(batch, "BigQueryClient", lambda: bq)
-    monkeypatch.setattr(batch, "ModelRegistry", lambda: registry)
 
-    batch.main()
+    batch.run_batch(bq, registry)
 
     assert bq.written_tables == ["predictions", "drift"]

@@ -1,6 +1,8 @@
 import logging
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any, Protocol
 
 import lightgbm as lgb
 import numpy as np
@@ -23,6 +25,17 @@ from sp500_vol.training.gate import (
 from sp500_vol.training.model import fit_model, refit_model, split
 
 logger = logging.getLogger(__name__)
+
+
+# Agent Platform Experiments: aiplatform in GitHub Actions, a fake in the tests
+class Tracker(Protocol):
+    def init(self, **kwargs: Any) -> None: ...
+
+    def start_run(self, run: str) -> AbstractContextManager: ...
+
+    def log_params(self, params: dict) -> None: ...
+
+    def log_metrics(self, metrics: dict) -> None: ...
 
 
 @dataclass
@@ -169,10 +182,8 @@ def notify(
     )
 
 
-def track_and_register(result: TrainingResult) -> None:
-    # sets project and region
-    registry = ModelRegistry()
-    aiplatform.init(experiment=MODEL_NAME, experiment_tensorboard=False)
+def track_and_register(result: TrainingResult, registry: ModelRegistry, tracker: Tracker) -> None:
+    tracker.init(experiment=MODEL_NAME, experiment_tensorboard=False)
     run_name = datetime.now(UTC).strftime("run-%Y%m%d-%H%M%S")
     test_mae = result.metadata["test_mae"]
     stressed_mae = result.metadata["stressed_mae"]
@@ -180,11 +191,11 @@ def track_and_register(result: TrainingResult) -> None:
     champion = registry.load(CHAMPION, eval_model=True)
     decision = check_gate(test_mae, stressed_mae, champion, result.test, datetime.now(UTC))
 
-    with aiplatform.start_run(run_name):
+    with tracker.start_run(run_name):
         # before the gate, rejected candidates too (ADR 2)
         candidate_uri = registry.store_candidate(result.eval_model, result.metadata, run_name)
-        aiplatform.log_params(result.params)
-        aiplatform.log_params({"candidate_uri": candidate_uri})
+        tracker.log_params(result.params)
+        tracker.log_params({"candidate_uri": candidate_uri})
         metrics = {}
         for name, mae in test_mae.items():
             metrics[f"{name}_test_mae"] = mae
@@ -193,12 +204,12 @@ def track_and_register(result: TrainingResult) -> None:
         # key kept for older runs
         if decision.champion_mae is not None:
             metrics["current_test_mae"] = decision.champion_mae
-        aiplatform.log_metrics(metrics)
+        tracker.log_metrics(metrics)
 
         model_version: str | None = None
         if not decision.failed:
             model_version = refit_and_register(registry, result, run_name)
-        aiplatform.log_params({"model_version": model_version or "none"})
+        tracker.log_params({"model_version": model_version or "none"})
 
     notify(result, run_name, candidate_uri, decision, model_version)
 
@@ -213,7 +224,8 @@ def main() -> None:
     if not is_github_actions():
         logger.info("local run, nothing logged or registered")
         return
-    track_and_register(result)
+    # ModelRegistry sets project and region for aiplatform
+    track_and_register(result, ModelRegistry(), aiplatform)
 
 
 if __name__ == "__main__":
