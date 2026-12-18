@@ -8,6 +8,10 @@ from sp500_vol.common.schema import SNAPSHOT_PREFIX, SNAPSHOT_TIME_FORMAT
 logger = logging.getLogger(__name__)
 
 
+def get_snapshot_name(built_at: datetime) -> str:
+    return SNAPSHOT_PREFIX + built_at.strftime(SNAPSHOT_TIME_FORMAT)
+
+
 def get_snapshot_date(name: str) -> date:
     timestamp = name.removeprefix(SNAPSHOT_PREFIX)
     return datetime.strptime(timestamp, SNAPSHOT_TIME_FORMAT).date()

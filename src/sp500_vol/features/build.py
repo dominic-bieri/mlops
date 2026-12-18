@@ -13,12 +13,10 @@ from sp500_vol.common.schema import (
     HORIZON,
     LABEL_COLUMN,
     NEW_YORK,
-    SNAPSHOT_PREFIX,
-    SNAPSHOT_TIME_FORMAT,
     SP500_TABLE,
     VIX_TABLE,
 )
-from sp500_vol.features.snapshots import delete_old_snapshots
+from sp500_vol.features.snapshots import delete_old_snapshots, get_snapshot_name
 from sp500_vol.features.validate import check_freshness, validate_features
 
 logger = logging.getLogger(__name__)
@@ -89,10 +87,6 @@ def clean_up_snapshots(bq: BigQueryClient, today: date) -> list[str]:
         return []
 
 
-def get_snapshot_name(built_at: datetime) -> str:
-    return SNAPSHOT_PREFIX + built_at.strftime(SNAPSHOT_TIME_FORMAT)
-
-
 def main() -> None:
     bq = BigQueryClient()
     now = datetime.now(UTC)
@@ -110,7 +104,7 @@ def update_feature_store(bq: BigQueryClient, now: datetime) -> None:
         return
 
     # check before writing, a stale run leaves no snapshot for training
-    validate_features(features, now.date())
+    validate_features(features)
     newest = features["date"].max()
     today_new_york = now.astimezone(NEW_YORK).date()
     check_freshness(newest, today_new_york)

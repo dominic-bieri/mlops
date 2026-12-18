@@ -8,7 +8,7 @@ from sp500_vol.common.baselines import FORECASTS, HAR_COLUMNS, get_baselines, ge
 from sp500_vol.common.schema import LABEL_COLUMN
 from sp500_vol.inference.batch import get_backfill, get_new_days, get_reference_end
 from sp500_vol.training.model import refit_model
-from sp500_vol.training.train import train_and_evaluate, train_and_register
+from sp500_vol.training.train import refit_and_register, train_and_evaluate
 
 
 def test_forecasts_with_saved_baselines_match_training() -> None:
@@ -32,7 +32,7 @@ def test_metadata_has_baselines_and_train_end_of_served_model() -> None:
     registry = FakeRegistry(features)
     registry.store_candidate(result.eval_model, result.metadata, "run-1")
 
-    train_and_register(registry, result, "run-1")
+    refit_and_register(registry, result, "run-1")
 
     served = registry.files["run-1"]["metadata.json"]
     evaluated = registry.files["run-1"]["eval_metadata.json"]

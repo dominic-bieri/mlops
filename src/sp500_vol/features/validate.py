@@ -7,7 +7,6 @@ from sp500_vol.common.log import github_warning
 
 PRICE_COLUMNS = ["open", "high", "low", "close"]
 MIN_FEATURE_ROWS = 5000
-MAX_FEATURE_AGE_DAYS = 10
 MAX_TRADING_DAYS_BEHIND = 1
 
 
@@ -37,14 +36,10 @@ def validate_vix(df: pd.DataFrame) -> None:
     check(df, df["date"].duplicated(), "VIX", "duplicate date")
 
 
-def validate_features(df: pd.DataFrame, today: date) -> None:
+# freshness is checked by check_freshness
+def validate_features(df: pd.DataFrame) -> None:
     if len(df) < MIN_FEATURE_ROWS:
         raise ValueError(f"features: only {len(df)} rows, expected at least {MIN_FEATURE_ROWS}")
-
-    newest = df["date"].max()
-    age = (pd.Timestamp(today) - pd.Timestamp(newest)).days
-    if age > MAX_FEATURE_AGE_DAYS:
-        raise ValueError(f"features: newest row {newest} is {age} days old")
 
 
 def get_trading_days_behind(newest: date, today: date) -> int:

@@ -22,5 +22,6 @@ def get_session() -> requests.Session:
     session = requests.Session()
     adapter = HTTPAdapter(max_retries=RETRY)
     session.mount("https://", adapter)
+    # http for the local test server in test_clients.py
     session.mount("http://", adapter)
     return session

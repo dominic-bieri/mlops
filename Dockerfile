@@ -18,23 +18,23 @@ RUN groupadd --gid 1001 app && useradd --uid 1001 --gid app --no-create-home app
 WORKDIR /app
 ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 
-FROM runtime AS lightgbm
+# the three Python images share LightGBM, the venv and the commit
+FROM runtime AS app
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
-
-FROM lightgbm AS training
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 ARG GITHUB_SHA=local
 ENV GITHUB_SHA=$GITHUB_SHA
 USER app
+
+FROM app AS training
 ENTRYPOINT ["python", "-m", "sp500_vol.training.train"]
 
-FROM lightgbm AS inference
-COPY --from=builder --chown=app:app /app/.venv /app/.venv
-ARG GITHUB_SHA=local
-ENV GITHUB_SHA=$GITHUB_SHA
-USER app
+FROM app AS inference
 ENTRYPOINT ["uvicorn", "sp500_vol.inference.api:app", "--host", "0.0.0.0", "--port", "8080"]
+
+FROM app AS features
+ENTRYPOINT ["python", "-m", "sp500_vol.features.pipeline"]
 
 FROM runtime AS ui
 COPY --from=ui-builder --chown=app:app /app/.venv /app/.venv
@@ -43,10 +43,3 @@ COPY --chown=app:app .streamlit ./.streamlit
 USER app
 ENTRYPOINT ["streamlit", "run", "ui/app.py", "--server.port=8080", "--server.address=0.0.0.0", \
     "--server.headless=true"]
-
-FROM lightgbm AS features
-COPY --from=builder --chown=app:app /app/.venv /app/.venv
-ARG GITHUB_SHA=local
-ENV GITHUB_SHA=$GITHUB_SHA
-USER app
-ENTRYPOINT ["python", "-m", "sp500_vol.features.pipeline"]

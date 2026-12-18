@@ -45,10 +45,8 @@ def get_errors(df: pd.DataFrame, booster: lgb.Booster, baselines: dict) -> pd.Da
     return get_forecasts(df, booster, baselines).sub(df[LABEL_COLUMN], axis=0).abs()
 
 
-def get_errors_by_year(
-    df: pd.DataFrame, booster: lgb.Booster, baselines: dict, split_name: str
-) -> pd.DataFrame:
-    errors = get_errors(df, booster, baselines)
+def get_errors_by_year(errors: pd.DataFrame, df: pd.DataFrame, split_name: str) -> pd.DataFrame:
+    errors = errors.copy()
     errors["split"] = split_name
     errors["year"] = pd.to_datetime(df["date"]).dt.year
     errors["days"] = np.where(df["vix"] > VIX_STRESSED, "stressed", "calm")
@@ -99,14 +97,15 @@ def train_and_evaluate(features: pd.DataFrame, snapshot: str) -> TrainingResult:
 
     # fitted on train, val only chooses the trees (ADR 4)
     tuned = fit_model(train, val)
-    val_errors = get_errors_by_year(val, tuned.booster_, get_baselines(train), "val")
+    val_errors = get_errors(val, tuned.booster_, get_baselines(train))
 
     train_val = pd.concat([train, val])
     eval_model = refit_model(train_val, tuned.best_iteration_)
     eval_baselines = get_baselines(train_val)
-    errors = get_errors(test, eval_model.booster_, eval_baselines)
-    test_errors = get_errors_by_year(test, eval_model.booster_, eval_baselines, "test")
-    errors_by_year = pd.concat([val_errors, test_errors], ignore_index=True)
+    test_errors = get_errors(test, eval_model.booster_, eval_baselines)
+    val_by_year = get_errors_by_year(val_errors, val, "val")
+    test_by_year = get_errors_by_year(test_errors, test, "test")
+    errors_by_year = pd.concat([val_by_year, test_by_year], ignore_index=True)
     logger.info("mae per year:\n%s", errors_by_year.to_string(index=False))
     params = {
         "snapshot": snapshot,
@@ -119,11 +118,11 @@ def train_and_evaluate(features: pd.DataFrame, snapshot: str) -> TrainingResult:
         "num_leaves": eval_model.num_leaves,
         "min_child_samples": eval_model.min_child_samples,
     }
-    stressed_errors = errors[test["vix"] > VIX_STRESSED]
+    stressed_errors = test_errors[test["vix"] > VIX_STRESSED]
     stressed_mae = {}
     if not stressed_errors.empty:
         stressed_mae = stressed_errors.mean().to_dict()
-    test_mae = errors.mean().to_dict()
+    test_mae = test_errors.mean().to_dict()
     train_end = train_val["date"].max()
     metadata = {
         "train_end": str(train_end),
@@ -138,7 +137,7 @@ def train_and_evaluate(features: pd.DataFrame, snapshot: str) -> TrainingResult:
     return TrainingResult(eval_model, labelled, params, test, metadata, errors_by_year)
 
 
-def train_and_register(registry: ModelRegistry, result: TrainingResult, run_name: str) -> str:
+def refit_and_register(registry: ModelRegistry, result: TrainingResult, run_name: str) -> str:
     params = result.params
     test_mae = result.metadata["test_mae"]["model"]
     har_mae = result.metadata["test_mae"]["har_rv"]
@@ -226,7 +225,7 @@ def track_and_register(result: TrainingResult) -> None:
         failed = get_failed_conditions(test_mae, stressed_mae, champion_mae)
         model_version: str | None = None
         if not failed:
-            model_version = train_and_register(registry, result, run_name)
+            model_version = refit_and_register(registry, result, run_name)
         aiplatform.log_params({"model_version": model_version or "none"})
 
     notify(result, run_name, candidate_uri, champion_mae, failed, model_version)

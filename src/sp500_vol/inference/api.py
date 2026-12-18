@@ -113,9 +113,9 @@ def to_optional(value: float) -> float | None:
 # the batch job makes the forecast, the predictions table is the log (ADR 7)
 @app.get("/predictions")
 def predictions() -> list[PredictionRow]:
-    df = read_predictions().assign(
-        actual=lambda df: df["actual"].map(to_optional), backfill=is_backfill
-    )
+    df = read_predictions()
+    df["actual"] = df["actual"].map(to_optional)
+    df["backfill"] = is_backfill(df)
     return [PredictionRow(**row) for row in df.to_dict("records")]
 
 
