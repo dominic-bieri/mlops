@@ -4,7 +4,6 @@ import altair as alt
 import pandas as pd
 import requests
 import streamlit as st
-from live_error import ERROR_LINES, WINDOW, get_live_error
 
 API_URL = os.environ.get("API_URL", "http://localhost:8000")
 # name in the API: label, color; Model and Actual stand out, baselines muted
@@ -15,6 +14,9 @@ LINES = {
     "vix_scaled": ("VIX scaled", "#e0a3a3"),
     "actual": ("Actual", "#10b981"),
 }
+# the API computes the live error curve (ADR 7)
+ERROR_LINES = ["model", "har_rv"]
+LIVE_ERROR_WINDOW = 20
 # in trading days
 PRESETS = {"3 months": 63, "1 year": 252, "All": None}
 
@@ -43,10 +45,12 @@ with st.spinner("Loading, the service may need a few seconds to wake up."):
             "vix_scaled",
             "vix",
             "actual",
-            "backfill",
             "model_version",
             "predicted_at",
         ],
+    )
+    error = pd.DataFrame(
+        get("/live-error"), columns=["date", "model_version", "new_version", *ERROR_LINES]
     )
     forecast = rows.iloc[-1]
 
@@ -109,34 +113,29 @@ elif lines:
 else:
     st.info("Select at least one line.")
 
-is_live = ~rows["backfill"].astype(bool)
-
 st.caption(
-    f"Live error: MAE of the last {WINDOW} evaluated live forecasts, all model versions. "
-    "Dashed line: new model version."
+    f"Live error: MAE of the last {LIVE_ERROR_WINDOW} evaluated live forecasts, "
+    "all model versions. Dashed line: new model version."
 )
-error = get_live_error(rows)
 if error.empty:
-    st.info(f"The curve starts after {WINDOW} evaluated live forecasts.")
+    st.info(f"The curve starts after {LIVE_ERROR_WINDOW} evaluated live forecasts.")
 else:
     live_error_chart = make_live_error_chart(error)
     st.altair_chart(live_error_chart, width="stretch")
 
-live = rows[is_live & (rows["model_version"] == model["model_version"])]
 mae = pd.DataFrame(
     [model["test_mae"], model["live_mae"]],
     index=[
         "Test (eval model, 12-month test window)",
-        f"Live ({model['live_days']} of {len(live)} forecasts evaluated)",
+        f"Live ({model['live_days']} of {model['live_forecasts']} forecasts evaluated)",
     ],
 )
 forecasts = [name for name in LINES if name != "actual"]
 st.caption("Mean absolute error (MAE) in percentage points, lower is better.")
 st.table(mae[forecasts].rename(columns=label).style.format("{:.2f}", na_rep="–"))
 
-first_live = rows.loc[is_live, "date"].min()
 st.caption(
     "Annualized volatility of SPY in percent, forecast for the next 5 trading days, the actual "
-    f"value is known 5 trading days later. Live since {first_live}, before: test period, forecast "
-    "later. Not a trading signal."
+    f"value is known 5 trading days later. Live since {model['live_since']}, "
+    "before: test period, forecast later. Not a trading signal."
 )

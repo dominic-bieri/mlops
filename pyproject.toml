@@ -47,7 +47,3 @@ target-version = "py314"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
-
-# the ui image has no sp500_vol package, its helpers live next to app.py
-[tool.pytest.ini_options]
-pythonpath = ["ui"]

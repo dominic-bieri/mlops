@@ -76,6 +76,8 @@ def test_model_shows_test_and_live_mae(client: TestClient) -> None:
     assert body["run"] == "run-1"
     assert body["test_mae"]["model"] == 2.5
     assert body["live_days"] == 4
+    assert body["live_forecasts"] == 9
+    assert body["live_since"] == "2000-01-03"
     assert body["live_mae"]["model"] == 0.5
     assert body["live_mae"]["vix_scaled"] == 1.5
     assert body["drifted"] == ["vix"]
@@ -95,3 +97,59 @@ def test_model_shows_test_and_live_mae(client: TestClient) -> None:
 )
 def test_stale(newest: date, today: date, expected: bool) -> None:
     assert api.is_stale(newest, today) == expected
+
+
+def live_error_client(
+    monkeypatch: pytest.MonkeyPatch, versions: list[str], days: int = 30
+) -> TestClient:
+    dates = pd.bdate_range("2026-10-01", periods=30).date
+    realised = 20.0
+    model_error = [100.0] * 3 + list(range(25)) + [0.0] * 2
+    predictions = pd.DataFrame(
+        {
+            "date": dates,
+            "model": [realised + error for error in model_error],
+            "har_rv": [realised + 100.0] * 3 + [realised + 2.0] * 27,
+            "actual": [realised] * 28 + [np.nan] * 2,
+            "backfill": [True] * 3 + [False] * 27,
+            "model_version": ["7"] * 3 + versions + ["9"] * 2,
+        }
+    )
+    monkeypatch.setattr(api, "read_predictions", lambda: predictions.head(days))
+    return TestClient(api.app)
+
+
+def test_live_error_is_rolling_mae_over_live_days_across_versions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = live_error_client(monkeypatch, ["8"] * 12 + ["9"] * 13)
+
+    rows = client.get("/live-error").json()
+
+    assert [row["date"] for row in rows] == [
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-09",
+    ]
+    assert [row["model"] for row in rows] == [9.5, 10.5, 11.5, 12.5, 13.5, 14.5]
+    assert [row["har_rv"] for row in rows] == [2.0] * 6
+
+
+def test_live_error_marks_version_changes(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = live_error_client(monkeypatch, ["8"] * 21 + ["9"] * 4)
+
+    rows = client.get("/live-error").json()
+
+    assert [row["model_version"] for row in rows] == ["8", "8", "9", "9", "9", "9"]
+    assert [row["new_version"] for row in rows] == [False, False, True, False, False, False]
+
+
+def test_live_error_is_empty_before_20_evaluated_live_days(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = live_error_client(monkeypatch, ["8"] * 25, days=22)
+
+    assert client.get("/live-error").json() == []
