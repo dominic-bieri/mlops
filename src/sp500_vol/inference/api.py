@@ -128,11 +128,11 @@ def model() -> ModelInfo:
     live_days, live_mae = get_live_mae(rows, version)
     return ModelInfo(
         model_version=version,
-        run=registered.labels.get("run", ""),
-        snapshot=registered.labels.get("snapshot", ""),
-        training_commit=registered.labels.get("git_commit", ""),
-        train_end=registered.metadata["train_end"],
-        test_mae=registered.metadata["test_mae"],
+        run=registered.run,
+        snapshot=registered.snapshot,
+        training_commit=registered.git_commit,
+        train_end=registered.train_end,
+        test_mae=registered.test_mae,
         live_days=live_days,
         live_mae=live_mae,
         drifted=get_drifted(read_drift(), version),

@@ -1,5 +1,5 @@
 import json
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 
 import lightgbm as lgb
@@ -15,18 +15,21 @@ CREATED = datetime(2026, 11, 1, tzinfo=UTC)
 
 
 def fake_registry(
-    monkeypatch: pytest.MonkeyPatch, files: dict[str, str], alias: bool = True
+    monkeypatch: pytest.MonkeyPatch,
+    files: dict[str, str],
+    alias: bool = True,
+    labels: dict[str, str] | None = None,
 ) -> ModelRegistry:
     class FakeModel:
         resource_name = "models/1"
         version_id = "3"
-        labels = {"run": "run-1"}
         version_create_time = CREATED
         uri = "gs://bucket/run-1"
 
         def __init__(self, name: str) -> None:
             if not alias:
                 raise NotFound(name)
+            self.labels = {"run": "run-1"} if labels is None else labels
 
         @staticmethod
         def list(filter: str) -> list:
@@ -69,6 +72,43 @@ def test_load_returns_version_metadata_and_booster(monkeypatch: pytest.MonkeyPat
     assert champion.metadata == {"a": 1}
     assert champion.booster.feature_name() == FEATURE_COLUMNS
     assert champion.booster.num_trees() == 5
+
+
+def test_champion_knows_its_training_days_and_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    metadata = {
+        "train_end": "2026-12-10",
+        "eval_train_end": "2025-12-01",
+        "test_mae": {"model": 2.5, "har_rv": 2.8},
+    }
+    files = {"model.txt": model_text(), "metadata.json": json.dumps(metadata)}
+    labels = {"run": "run-1", "snapshot": "features_1", "git_commit": "abc"}
+
+    champion = fake_registry(monkeypatch, files, labels=labels).load(CHAMPION)
+
+    assert champion.train_end == date(2026, 12, 10)
+    assert champion.drift_reference_end == date(2025, 12, 1)
+    assert champion.test_mae == {"model": 2.5, "har_rv": 2.8}
+    assert champion.run == "run-1"
+    assert champion.snapshot == "features_1"
+    assert champion.git_commit == "abc"
+
+
+def test_drift_reference_of_older_version_ends_with_train_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    files = {"model.txt": model_text(), "metadata.json": json.dumps({"train_end": "2025-12-01"})}
+
+    champion = fake_registry(monkeypatch, files).load(CHAMPION)
+
+    assert champion.drift_reference_end == date(2025, 12, 1)
+
+
+def test_version_without_labels_has_empty_origin(monkeypatch: pytest.MonkeyPatch) -> None:
+    files = {"model.txt": model_text(), "metadata.json": "{}"}
+
+    champion = fake_registry(monkeypatch, files, labels={}).load(CHAMPION)
+
+    assert (champion.run, champion.snapshot, champion.git_commit) == ("", "", "")
 
 
 def test_load_for_gate_returns_eval_model(monkeypatch: pytest.MonkeyPatch) -> None:

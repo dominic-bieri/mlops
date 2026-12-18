@@ -25,28 +25,19 @@ def get_backfill(days: pd.Series, predicted: set[date]) -> pd.Series:
     return days < first_live
 
 
-def get_reference_end(metadata: dict) -> date:
-    # older versions: train_end is their eval model's (ADR 7)
-    reference_end = metadata["train_end"]
-    if "eval_train_end" in metadata:
-        reference_end = metadata["eval_train_end"]
-    return date.fromisoformat(reference_end)
-
-
 def make_predictions(new_days: pd.DataFrame, champion: RegisteredModel) -> pd.DataFrame:
     forecasts = get_forecasts(new_days, champion.booster, champion.metadata)
     df = pd.concat([new_days[["date", "vix"]], forecasts], axis=1).reset_index(drop=True)
     df["horizon_days"] = HORIZON
     df["model_version"] = champion.version
-    df["model_run"] = champion.labels.get("run", "")
+    df["model_run"] = champion.run
     df["git_commit"] = get_git_commit()
     df["predicted_at"] = datetime.now(UTC)
     return df
 
 
 def make_drift(features: pd.DataFrame, champion: RegisteredModel) -> pd.DataFrame:
-    reference_end = get_reference_end(champion.metadata)
-    df = get_drift(features, reference_end)
+    df = get_drift(features, champion.drift_reference_end)
     df["date"] = features["date"].max()
     df["model_version"] = champion.version
     df["computed_at"] = datetime.now(UTC)
@@ -60,9 +51,8 @@ def main() -> None:
     champion = registry.load(CHAMPION)
     if champion is None:
         raise RuntimeError("no model, run the training pipeline first")
-    train_end = date.fromisoformat(champion.metadata["train_end"])
     predicted = bq.get_dates(PREDICTIONS_TABLE)
-    new_days = get_new_days(features, predicted, train_end)
+    new_days = get_new_days(features, predicted, champion.train_end)
     if new_days.empty:
         github_summary(
             "Inference: no new feature day",

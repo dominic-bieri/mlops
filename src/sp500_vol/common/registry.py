@@ -1,7 +1,7 @@
 import json
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
 import lightgbm as lgb
 from google.api_core.exceptions import NotFound
@@ -29,6 +29,36 @@ class RegisteredModel:
     created: datetime
     metadata: dict
     booster: lgb.Booster
+
+    # newest label day of the served model
+    @property
+    def train_end(self) -> date:
+        return date.fromisoformat(self.metadata["train_end"])
+
+    # drift compares with the training days of the eval model (ADR 7)
+    @property
+    def drift_reference_end(self) -> date:
+        # older versions: train_end is their eval model's
+        if "eval_train_end" not in self.metadata:
+            return self.train_end
+        return date.fromisoformat(self.metadata["eval_train_end"])
+
+    # of the eval model, the served model has no test score (ADR 6)
+    @property
+    def test_mae(self) -> dict[str, float]:
+        return self.metadata["test_mae"]
+
+    @property
+    def run(self) -> str:
+        return self.labels.get("run", "")
+
+    @property
+    def snapshot(self) -> str:
+        return self.labels.get("snapshot", "")
+
+    @property
+    def git_commit(self) -> str:
+        return self.labels.get("git_commit", "")
 
 
 class ModelRegistry:

@@ -1,12 +1,10 @@
-from datetime import date
-
 import numpy as np
 from fake_data import FakeRegistry, make_features
 from sklearn.linear_model import LinearRegression
 
 from sp500_vol.common.baselines import FORECASTS, HAR_COLUMNS, get_baselines, get_forecasts
 from sp500_vol.common.schema import LABEL_COLUMN
-from sp500_vol.inference.batch import get_backfill, get_new_days, get_reference_end
+from sp500_vol.inference.batch import get_backfill, get_new_days
 from sp500_vol.training.model import refit_model
 from sp500_vol.training.train import refit_and_register, train_and_evaluate
 
@@ -41,16 +39,6 @@ def test_metadata_has_baselines_and_train_end_of_served_model() -> None:
     assert served["eval_train_end"] == evaluated["train_end"]
     assert served["har_intercept"] != evaluated["har_intercept"]
     assert set(served["test_mae"]) == {"model", "rv_20d", "har_rv", "vix_scaled"}
-
-
-def test_drift_reference_ends_with_eval_model_training() -> None:
-    metadata = {"train_end": "2026-12-10", "eval_train_end": "2025-12-01"}
-
-    assert get_reference_end(metadata) == date(2025, 12, 1)
-
-
-def test_drift_reference_of_older_version_ends_with_train_end() -> None:
-    assert get_reference_end({"train_end": "2025-12-01"}) == date(2025, 12, 1)
 
 
 def test_first_run_fills_test_period_as_backfill() -> None:
