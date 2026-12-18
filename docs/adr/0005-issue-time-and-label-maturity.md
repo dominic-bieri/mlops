@@ -17,6 +17,7 @@ Runs started with `workflow_dispatch` start within seconds.
 - The time is set in New York time, so it stays the same in summer and winter
 - Ingest only fetches days up to yesterday in New York time, a row of the running day could be intraday and would never be corrected (ADR 1)
 - [cron-job.org](https://cron-job.org) starts the feature and training workflows with `workflow_dispatch`, no `schedule` in the workflows
+- A copy of the jobs without the token is in [`.github/cron-job.org.crontab`](../../.github/cron-job.org.crontab)
 - cron-job.org uses a fine-grained GitHub token for this repo only, with `Actions: write`. It expires after a year
 - `vix` and `sp500` store `loaded_at`, the time a row was loaded for the first time
 - Rows from the first backfill get the time of the backfill
@@ -27,6 +28,6 @@ Runs started with `workflow_dispatch` start within seconds.
 - No data from the forecast period is used
 - A late or skipped run does no harm, the next run fills the gap (ADR 1)
 - A run that never starts fails nothing, the API marks the data as stale after 5 days and the UI shows a warning
-- The schedule is not in the repo, it lives in cron-job.org
+- cron-job.org runs the schedule, the copy in the repo is updated by hand
 - A leaked token can start, cancel or delete runs, but can't read code or secrets or reach Google Cloud
 - The token has to be renewed once a year

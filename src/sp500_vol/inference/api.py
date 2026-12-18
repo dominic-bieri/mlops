@@ -3,11 +3,12 @@ from functools import lru_cache
 
 import pandas as pd
 from fastapi import FastAPI
+from google.cloud import aiplatform
 from pydantic import BaseModel
 
 from sp500_vol.common.bigquery import BigQueryClient
-from sp500_vol.common.config import get_git_commit
-from sp500_vol.common.registry import ModelRegistry, RegisteredModel
+from sp500_vol.common.config import get_gcp_project_id, get_gcp_region, get_git_commit
+from sp500_vol.common.registry import MODEL_NAME, ModelRegistry, RegisteredModel
 from sp500_vol.common.schema import (
     DRIFT_TABLE,
     FEATURES_TABLE,
@@ -25,6 +26,18 @@ from sp500_vol.inference.live_error import (
 
 # a weekend plus a Monday holiday, a day arrives the next morning
 MAX_AGE_DAYS = 5
+# Agent Platform Experiments -> /runs
+RUN_COLUMNS = {
+    "run_name": "run",
+    "param.snapshot": "snapshot",
+    "param.trees": "trees",
+    "param.model_version": "version",
+    "metric.model_test_mae": "model",
+    "metric.har_rv_test_mae": "har_rv",
+    "metric.rv_20d_test_mae": "rv_20d",
+    "metric.vix_scaled_test_mae": "vix_scaled",
+    "metric.current_test_mae": "champion",
+}
 
 
 class PredictionRow(BaseModel):
@@ -51,6 +64,18 @@ class LiveErrorRow(BaseModel):
 class LiveError(BaseModel):
     window: int
     rows: list[LiveErrorRow]
+
+
+class RunRow(BaseModel):
+    run: str
+    snapshot: str
+    trees: int
+    model: float | None
+    har_rv: float | None
+    rv_20d: float | None
+    vix_scaled: float | None
+    champion: float | None
+    version: str | None
 
 
 class ModelInfo(BaseModel):
@@ -98,6 +123,24 @@ def get_drifted(drift: pd.DataFrame, version: str) -> list[str]:
     rows = drift[drift["model_version"] == version]
     newest = rows[rows["date"] == rows["date"].max()]
     return newest.loc[newest["psi"] > newest["threshold"], "feature"].tolist()
+
+
+def read_runs() -> pd.DataFrame:
+    project = get_gcp_project_id()
+    region = get_gcp_region()
+    aiplatform.init(project=project, location=region)
+    return aiplatform.get_experiment_df(MODEL_NAME)
+
+
+def get_runs(experiments: pd.DataFrame) -> pd.DataFrame:
+    df = experiments.reindex(columns=[*RUN_COLUMNS, "metric.test_mae"])
+    # older runs logged the model MAE as test_mae
+    old_mae = df["metric.test_mae"]
+    df["metric.model_test_mae"] = df["metric.model_test_mae"].fillna(old_mae)
+    df = df[list(RUN_COLUMNS)].rename(columns=RUN_COLUMNS)
+    for name in ["model", "har_rv", "rv_20d", "vix_scaled", "champion"]:
+        df[name] = df[name].map(to_optional)
+    return df.sort_values("run", ascending=False)
 
 
 # a version never changes
@@ -152,3 +195,16 @@ def live_error() -> LiveError:
     curve = get_live_error_curve(predictions)
     rows = curve.to_dict("records")
     return LiveError(window=WINDOW, rows=rows)
+
+
+@app.get("/runs")
+def runs() -> list[RunRow]:
+    experiments = read_runs()
+    df = get_runs(experiments)
+    rows = []
+    for record in df.to_dict("records"):
+        # not registered
+        if record["version"] == "none":
+            record["version"] = None
+        rows.append(RunRow(**record))
+    return rows

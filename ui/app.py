@@ -15,6 +15,17 @@ LINES = {
     "actual": ("Actual", "#10b981"),
 }
 ERROR_LINES = ["model", "har_rv"]
+RUN_LABELS = {
+    "run": "Run",
+    "snapshot": "Snapshot",
+    "trees": "Trees",
+    "model": "Model",
+    "har_rv": "HAR-RV",
+    "rv_20d": "20-day vol",
+    "vix_scaled": "VIX scaled",
+    "champion": "Champion",
+    "version": "Version",
+}
 # in trading days
 PRESETS = {"3 months": 63, "1 year": 252, "All": None}
 
@@ -51,6 +62,7 @@ with st.spinner("Loading, the service may need a few seconds to wake up."):
     error = pd.DataFrame(
         live_error["rows"], columns=["date", "model_version", "new_version", *ERROR_LINES]
     )
+    runs = pd.DataFrame(get("/runs"), columns=list(RUN_LABELS))
     forecast = rows.iloc[-1]
 
 
@@ -132,6 +144,14 @@ mae = pd.DataFrame(
 forecasts = [name for name in LINES if name != "actual"]
 st.caption("Mean absolute error (MAE) in percentage points, lower is better.")
 st.table(mae[forecasts].rename(columns=label).style.format("{:.2f}", na_rep="–"))
+
+st.caption(
+    "Training runs, test MAE on the 12-month test window of each run. Champion: the champion's "
+    f"eval model on the same days. Version: registered model, version {model['model_version']} "
+    "makes the forecasts."
+)
+run_table = runs.rename(columns=RUN_LABELS).style.format(precision=2, na_rep="–")
+st.dataframe(run_table, hide_index=True)
 
 live_since = model["live_since"]
 if live_since is None:

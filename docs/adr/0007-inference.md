@@ -16,7 +16,7 @@ The UI must be public and cost nothing when nobody looks. An Agent Platform endp
 - Drift is the PSI per feature, last 60 days against the training days of the eval model (`eval_train_end`). Retraining stays monthly (ADR 6)
 - Warning when the PSI is above the 95th percentile of all 60-day windows in training. A fixed 0.25 warned in 57–100 % of past windows, because volatility comes in regimes. So a calm or crisis phase like in training gives no warning
 - For live errors the API joins `predictions` with the label in `features`, once it is known
-- The API is FastAPI on Cloud Run and serves `predictions` and the registry entry of the model version
+- The API is FastAPI on Cloud Run and serves `predictions`, the registry entry of the model version and all training runs from Experiments
 - The UI is Streamlit as a second Cloud Run service and only calls the API
 - `/live-error` serves the rolling MAE of the last 20 evaluated live forecasts across versions, the UI only draws it
 - Both scale from 0 to 1 instance

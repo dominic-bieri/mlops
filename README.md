@@ -13,6 +13,7 @@ Live: [UI](https://sp500-vol-ui-udjtjgs5dq-oa.a.run.app) · [API](https://sp500-
 - [Proposal](docs/proposal.pdf)
 - [MS2 summary](docs/ms2_summary.pdf)
 - [MS3 summary](docs/ms3_summary.pdf)
+- [MS4 summary](docs/ms4_summary.pdf)
 - [ADRs](docs/adr/)
 
 ## Architecture
@@ -28,7 +29,9 @@ Features, label and table names for all three pipelines are in [`common/schema.p
 
 ## Pipeline results
 
-Each run writes its result to the job summary of its run page, the badges above lead there. Needs a GitHub login, no Google Cloud access.
+Each run writes its result to the job summary of its run page, the badges above lead there. Needs a GitHub login, no Google Cloud access. Example: [training run of 01.12](https://github.com/dominic-bieri/mlops/actions/runs/46697970205).
+
+The UI lists all training runs with their snapshot, test MAE, the champion's MAE and the registered version, from Agent Platform Experiments.
 
 ## Requirements
 

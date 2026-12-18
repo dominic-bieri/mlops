@@ -1,0 +1,7 @@
+# copy of the cron-job.org jobs, time zone America/New_York, token only in cron-job.org (ADR 5)
+
+# github mlops feature-pipeline
+0 10 * * * curl -X POST -H "Accept: application/vnd.github+json" -H "Authorization: Bearer <token>" -H "Content-Type: application/json" -H "X-GitHub-Api-Version: 2026-03-10" -d "{\"ref\":\"main\"}" -m 30 https://api.github.com/repos/dominic-bieri/mlops/actions/workflows/feature-pipeline.yml/dispatches > /dev/null
+
+# github mlops training-pipeline
+0 12 1 * * curl -X POST -H "Accept: application/vnd.github+json" -H "Authorization: Bearer <token>" -H "Content-Type: application/json" -H "X-GitHub-Api-Version: 2026-03-10" -d "{\"ref\":\"main\"}" -m 30 https://api.github.com/repos/dominic-bieri/mlops/actions/workflows/training-pipeline.yml/dispatches > /dev/null

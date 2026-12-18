@@ -156,3 +156,32 @@ def test_live_error_is_empty_before_20_evaluated_live_days(
     client = live_error_client(monkeypatch, ["8"] * 25, days=22)
 
     assert client.get("/live-error").json()["rows"] == []
+
+
+def test_runs_show_test_mae_and_registered_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    experiments = pd.DataFrame(
+        {
+            "run_name": ["run-20261024-143741", "run-20261201-170056"],
+            "param.snapshot": ["features_20261024_140040", "features_20261201_150130"],
+            "param.trees": [101.0, 102.0],
+            "param.model_version": ["1", "none"],
+            "metric.test_mae": [2.88, np.nan],
+            "metric.model_test_mae": [np.nan, 3.33],
+            "metric.har_rv_test_mae": [3.28, 3.75],
+            "metric.rv_20d_test_mae": [3.67, 4.25],
+            "metric.vix_scaled_test_mae": [3.37, 3.82],
+            "metric.current_test_mae": [np.nan, 3.326],
+        }
+    )
+    monkeypatch.setattr(api, "read_runs", lambda: experiments)
+
+    rows = TestClient(api.app).get("/runs").json()
+
+    assert [row["run"] for row in rows] == ["run-20261201-170056", "run-20261024-143741"]
+    assert rows[0]["model"] == 3.33
+    assert rows[0]["champion"] == 3.326
+    assert rows[0]["version"] is None
+    assert rows[1]["model"] == 2.88
+    assert rows[1]["champion"] is None
+    assert rows[1]["version"] == "1"
+    assert rows[1]["trees"] == 101
