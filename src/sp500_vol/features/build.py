@@ -17,8 +17,9 @@ from sp500_vol.common.schema import (
     NEW_YORK,
     SP500_TABLE,
     VIX_TABLE,
+    get_snapshot_name,
 )
-from sp500_vol.features.snapshots import delete_old_snapshots, get_snapshot_name
+from sp500_vol.features.snapshots import delete_old_snapshots
 from sp500_vol.features.validate import check_freshness, validate_features
 
 logger = logging.getLogger(__name__)

@@ -57,7 +57,7 @@ def test_train_and_evaluate_beats_20_day_baseline() -> None:
     result = train_and_evaluate(features, "features_test")
 
     assert result.eval_model.booster_.num_trees() == result.params["trees"]
-    assert result.metadata["test_mae"]["model"] < result.metadata["test_mae"]["rv_20d"]
+    assert result.test_mae["model"] < result.test_mae["rv_20d"]
 
 
 def test_eval_model_never_trained_on_test_window() -> None:
@@ -92,7 +92,7 @@ def test_no_stressed_test_day_gives_empty_stressed_mae() -> None:
 
     result = train_and_evaluate(features, "features_test")
 
-    assert result.metadata["stressed_mae"] == {}
+    assert result.stressed_mae == {}
 
 
 def test_calm_test_days_do_not_change_stressed_mae() -> None:
@@ -104,5 +104,5 @@ def test_calm_test_days_do_not_change_stressed_mae() -> None:
 
     changed_result = train_and_evaluate(changed, "features_test")
 
-    assert changed_result.metadata["stressed_mae"] == result.metadata["stressed_mae"]
-    assert changed_result.metadata["test_mae"] != result.metadata["test_mae"]
+    assert changed_result.stressed_mae == result.stressed_mae
+    assert changed_result.test_mae != result.test_mae

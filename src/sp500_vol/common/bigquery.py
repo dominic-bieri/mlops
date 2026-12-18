@@ -4,6 +4,7 @@ import pandas as pd
 from google.cloud import bigquery
 
 from sp500_vol.common.config import get_bq_dataset, get_gcp_project_id
+from sp500_vol.common.schema import SNAPSHOT_PREFIX, get_snapshot_date
 
 
 class BigQueryClient:
@@ -46,18 +47,20 @@ class BigQueryClient:
 
         self.client.query(sql).result()
 
-    def get_latest_snapshot(self, prefix: str) -> str:
-        snapshots = self.get_snapshots(prefix)
+    def get_latest_snapshot(self) -> str:
+        snapshots = self.get_snapshots()
         if not snapshots:
-            raise ValueError(f"no snapshot {prefix}*, run the feature pipeline first")
+            raise ValueError(f"no snapshot {SNAPSHOT_PREFIX}*, run the feature pipeline first")
         return max(snapshots)
 
-    def get_snapshots(self, prefix: str) -> list[str]:
+    # only those of the feature pipeline
+    def get_snapshots(self) -> list[str]:
         dataset_id = f"{self.project}.{self.dataset}"
 
         snapshots = []
         for table in self.client.list_tables(dataset_id):
-            if table.table_type == "SNAPSHOT" and table.table_id.startswith(prefix):
+            is_snapshot = table.table_type == "SNAPSHOT"
+            if is_snapshot and get_snapshot_date(table.table_id) is not None:
                 snapshots.append(table.table_id)
         return snapshots
 

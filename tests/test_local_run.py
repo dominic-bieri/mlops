@@ -16,7 +16,7 @@ class FakeBigQuery:
         self.features = features
         self.written_tables = []
 
-    def get_latest_snapshot(self, prefix: str) -> str:
+    def get_latest_snapshot(self) -> str:
         return "features_test"
 
     def read_table(self, table: str) -> pd.DataFrame:
@@ -59,8 +59,8 @@ def run_training_with_model_mae(
 ) -> tuple[FakeRegistry, FakeTracker]:
     features = make_features(2000, seed=1, start="2018-01-01")
     result = train.train_and_evaluate(features, "features_test")
-    result.metadata["test_mae"]["model"] = model_mae
-    result.metadata["stressed_mae"]["model"] = model_mae
+    result.test_mae["model"] = model_mae
+    result.stressed_mae["model"] = model_mae
     registry = FakeRegistry(features)
     tracker = FakeTracker()
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))

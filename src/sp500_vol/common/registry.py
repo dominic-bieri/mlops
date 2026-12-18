@@ -22,6 +22,31 @@ METADATA_FILE = "metadata.json"
 EVAL_METADATA_FILE = "eval_metadata.json"
 
 
+# keys of metadata.json and the version labels, read by RegisteredModel
+def make_eval_metadata(
+    train_end: date, test_mae: dict, stressed_mae: dict, baselines: dict
+) -> dict:
+    return {
+        "train_end": str(train_end),
+        "test_mae": test_mae,
+        "stressed_mae": stressed_mae,
+        **baselines,
+    }
+
+
+# test scores stay from the eval model (ADR 6)
+def make_served_metadata(eval_metadata: dict, train_end: date, baselines: dict) -> dict:
+    metadata = eval_metadata.copy()
+    metadata["eval_train_end"] = eval_metadata["train_end"]
+    metadata["train_end"] = str(train_end)
+    metadata.update(baselines)
+    return metadata
+
+
+def make_labels(run: str, git_commit: str, snapshot: str) -> dict[str, str]:
+    return {"run": run, "git_commit": git_commit, "snapshot": snapshot}
+
+
 @dataclass
 class RegisteredModel:
     version: str

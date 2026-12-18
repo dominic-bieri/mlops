@@ -162,7 +162,8 @@ def predictions() -> list[PredictionRow]:
     df = read_predictions()
     df["actual"] = df["actual"].map(to_optional)
     df["backfill"] = is_backfill(df)
-    return [PredictionRow(**row) for row in df.to_dict("records")]
+    records = df.to_dict("records")
+    return [PredictionRow(**row) for row in records]
 
 
 @app.get("/model")
@@ -172,6 +173,8 @@ def model() -> ModelInfo:
     version = newest["model_version"]
     registered = get_model(version)
     live = get_live_stats(rows, version)
+    drift = read_drift()
+    today = datetime.now(NEW_YORK).date()
     return ModelInfo(
         model_version=version,
         run=registered.run,
@@ -183,9 +186,9 @@ def model() -> ModelInfo:
         live_mae=live.mae,
         live_forecasts=live.forecasts,
         live_since=live.since,
-        drifted=get_drifted(read_drift(), version),
+        drifted=get_drifted(drift, version),
         api_commit=get_git_commit(),
-        stale=is_stale(newest["date"], datetime.now(NEW_YORK).date()),
+        stale=is_stale(newest["date"], today),
     )
 
 
@@ -201,8 +204,9 @@ def live_error() -> LiveError:
 def runs() -> list[RunRow]:
     experiments = read_runs()
     df = get_runs(experiments)
+    records = df.to_dict("records")
     rows = []
-    for record in df.to_dict("records"):
+    for record in records:
         # not registered
         if record["version"] == "none":
             record["version"] = None

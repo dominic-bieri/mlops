@@ -8,7 +8,14 @@ from fake_data import make_features
 from google.api_core.exceptions import NotFound
 
 from sp500_vol.common import registry
-from sp500_vol.common.registry import CHAMPION, ModelRegistry
+from sp500_vol.common.registry import (
+    CHAMPION,
+    ModelRegistry,
+    RegisteredModel,
+    make_eval_metadata,
+    make_labels,
+    make_served_metadata,
+)
 from sp500_vol.common.schema import FEATURE_COLUMNS, LABEL_COLUMN
 
 CREATED = datetime(2026, 11, 1, tzinfo=UTC)
@@ -91,6 +98,20 @@ def test_champion_knows_its_training_days_and_origin(monkeypatch: pytest.MonkeyP
     assert champion.run == "run-1"
     assert champion.snapshot == "features_1"
     assert champion.git_commit == "abc"
+
+
+def test_served_version_moves_train_end_and_keeps_eval_scores() -> None:
+    eval_metadata = make_eval_metadata(date(2025, 12, 1), {"model": 2.5}, {}, {"vix_factor": 0.8})
+    metadata = make_served_metadata(eval_metadata, date(2026, 12, 10), {"vix_factor": 0.9})
+    labels = make_labels("run-1", "abc", "features_1")
+
+    served = RegisteredModel("9", labels, CREATED, metadata, None)
+
+    assert served.train_end == date(2026, 12, 10)
+    assert served.drift_reference_end == date(2025, 12, 1)
+    assert served.test_mae == {"model": 2.5}
+    assert served.metadata["vix_factor"] == 0.9
+    assert (served.run, served.git_commit, served.snapshot) == ("run-1", "abc", "features_1")
 
 
 def test_drift_reference_of_older_version_ends_with_train_end(

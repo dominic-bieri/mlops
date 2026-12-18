@@ -39,7 +39,7 @@ def get(path: str) -> dict | list:
     return response.json()
 
 
-st.set_page_config(page_title="S&P 500 Volatility Forecast")
+st.set_page_config(page_title="S&P 500 Volatility Forecast", layout="wide")
 st.title("S&P 500 volatility, next 5 trading days")
 
 with st.spinner("Loading, the service may need a few seconds to wake up."):

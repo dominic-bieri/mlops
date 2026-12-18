@@ -13,8 +13,15 @@ from sp500_vol.common.baselines import get_baselines, get_forecasts
 from sp500_vol.common.bigquery import BigQueryClient
 from sp500_vol.common.config import get_git_commit, get_image, is_github_actions
 from sp500_vol.common.log import github_summary, github_table, setup_logging
-from sp500_vol.common.registry import CHAMPION, MODEL_NAME, ModelRegistry
-from sp500_vol.common.schema import FEATURE_COLUMNS, LABEL_COLUMN, SNAPSHOT_PREFIX
+from sp500_vol.common.registry import (
+    CHAMPION,
+    MODEL_NAME,
+    ModelRegistry,
+    make_eval_metadata,
+    make_labels,
+    make_served_metadata,
+)
+from sp500_vol.common.schema import FEATURE_COLUMNS, LABEL_COLUMN
 from sp500_vol.training.gate import (
     VIX_STRESSED,
     GateDecision,
@@ -43,6 +50,8 @@ class TrainingResult:
     labelled: pd.DataFrame
     params: dict
     test: pd.DataFrame
+    test_mae: dict
+    stressed_mae: dict
     metadata: dict
     errors_by_year: pd.DataFrame
 
@@ -109,41 +118,30 @@ def train_and_evaluate(features: pd.DataFrame, snapshot: str) -> TrainingResult:
     }
     test_mae, stressed_mae = get_test_mae(test, test_errors)
     train_end = train_val["date"].max()
-    metadata = {
-        "train_end": str(train_end),
-        "test_mae": test_mae,
-        "stressed_mae": stressed_mae,
-        **eval_baselines,
-    }
+    metadata = make_eval_metadata(train_end, test_mae, stressed_mae, eval_baselines)
     test_text = format_mae(test_mae)
     stressed_text = format_mae(stressed_mae)
     logger.info("test mae: %s", test_text)
     logger.info("stressed mae: %s", stressed_text)
-    return TrainingResult(eval_model, labelled, params, test, metadata, errors_by_year)
+    return TrainingResult(
+        eval_model, labelled, params, test, test_mae, stressed_mae, metadata, errors_by_year
+    )
 
 
 def refit_and_register(registry: ModelRegistry, result: TrainingResult, run_name: str) -> str:
     params = result.params
-    test_mae = result.metadata["test_mae"]["model"]
-    har_mae = result.metadata["test_mae"]["har_rv"]
+    test_mae = result.test_mae["model"]
+    har_mae = result.test_mae["har_rv"]
     description = (
         f"run {run_name}, commit {params['git_commit']}, snapshot {params['snapshot']}, "
         f"test MAE {test_mae:.4f}, HAR-RV {har_mae:.4f}"
     )
-    labels = {
-        "run": run_name,
-        "git_commit": params["git_commit"],
-        "snapshot": params["snapshot"],
-    }
-    # only after the gate, test_mae stays from the eval model (ADR 6)
+    labels = make_labels(run_name, params["git_commit"], params["snapshot"])
+    # only after the gate (ADR 6)
     served_model = refit_model(result.labelled, params["trees"])
     newest_label_day = result.labelled["date"].max()
     served_baselines = get_baselines(result.labelled)
-    metadata = result.metadata.copy()
-    # drift reference (ADR 7)
-    metadata["eval_train_end"] = result.metadata["train_end"]
-    metadata["train_end"] = str(newest_label_day)
-    metadata.update(served_baselines)
+    metadata = make_served_metadata(result.metadata, newest_label_day, served_baselines)
     return registry.register(served_model, metadata, run_name, description, labels)
 
 
@@ -154,8 +152,8 @@ def notify(
     decision: GateDecision,
     model_version: str | None,
 ) -> None:
-    test_mae = format_mae(result.metadata["test_mae"])
-    stressed_mae = format_mae(result.metadata["stressed_mae"])
+    test_mae = format_mae(result.test_mae)
+    stressed_mae = format_mae(result.stressed_mae)
     champion_mae = decision.champion_mae
     champion_text = "none" if champion_mae is None else f"{champion_mae:.4f}"
     gate_text = "Gate: all conditions passed"
@@ -185,8 +183,8 @@ def track_and_register(result: TrainingResult, registry: ModelRegistry, tracker:
     tracker.init(experiment=MODEL_NAME, experiment_tensorboard=False)
     now = datetime.now(UTC)
     run_name = now.strftime("run-%Y%m%d-%H%M%S")
-    test_mae = result.metadata["test_mae"]
-    stressed_mae = result.metadata["stressed_mae"]
+    test_mae = result.test_mae
+    stressed_mae = result.stressed_mae
 
     with tracker.start_run(run_name):
         # before the gate and the champion, rejected candidates too (ADR 2)
@@ -216,7 +214,7 @@ def track_and_register(result: TrainingResult, registry: ModelRegistry, tracker:
 
 def main() -> None:
     bq = BigQueryClient()
-    snapshot = bq.get_latest_snapshot(SNAPSHOT_PREFIX)
+    snapshot = bq.get_latest_snapshot()
     features = bq.read_table(snapshot)
     result = train_and_evaluate(features, snapshot)
 

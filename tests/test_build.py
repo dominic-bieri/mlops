@@ -137,7 +137,7 @@ class FakeBigQuery:
     def create_snapshot(self, table: str, snapshot: str, description: str) -> None:
         self.snapshots.append(snapshot)
 
-    def get_snapshots(self, prefix: str) -> list[str]:
+    def get_snapshots(self) -> list[str]:
         return self.snapshots
 
     def delete_snapshot(self, snapshot: str) -> None:

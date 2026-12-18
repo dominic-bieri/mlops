@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    # PDF-only PRs of render-pdf, nothing to test
+    paths-ignore:
+      - "docs/**/*.pdf"
 
 permissions:
   contents: read
