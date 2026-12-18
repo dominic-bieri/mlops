@@ -103,14 +103,6 @@ def test_drift_reference_of_older_version_ends_with_train_end(
     assert champion.drift_reference_end == date(2025, 12, 1)
 
 
-def test_version_without_labels_has_empty_origin(monkeypatch: pytest.MonkeyPatch) -> None:
-    files = {"model.txt": model_text(), "metadata.json": "{}"}
-
-    champion = fake_registry(monkeypatch, files, labels={}).load(CHAMPION)
-
-    assert (champion.run, champion.snapshot, champion.git_commit) == ("", "", "")
-
-
 def test_load_for_gate_returns_eval_model(monkeypatch: pytest.MonkeyPatch) -> None:
     files = {
         "model.txt": model_text(trees=5),

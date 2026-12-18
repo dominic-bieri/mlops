@@ -40,15 +40,10 @@ def test_no_snapshots_nothing_to_delete() -> None:
 
 
 def test_failed_cleanup_only_warns(capsys: pytest.CaptureFixture) -> None:
-    class NoAccessRegistry:
-        def get_used_snapshots(self) -> set[str]:
-            raise PermissionError("no access to the registry")
+    def no_registry() -> None:
+        raise PermissionError("no access to the registry")
 
-    class SnapshotsOnly:
-        def get_snapshots(self, prefix: str) -> list[str]:
-            return ["features_20250101_150000"]
-
-    deleted = build.clean_up_snapshots(SnapshotsOnly(), NoAccessRegistry(), TODAY)
+    deleted = build.clean_up_snapshots(None, no_registry, TODAY)
 
     assert deleted == []
     out = capsys.readouterr().out

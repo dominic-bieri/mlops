@@ -27,7 +27,6 @@ from sp500_vol.training.model import fit_model, refit_model, split
 logger = logging.getLogger(__name__)
 
 
-# Agent Platform Experiments: aiplatform in GitHub Actions, a fake in the tests
 class Tracker(Protocol):
     def init(self, **kwargs: Any) -> None: ...
 
@@ -184,12 +183,13 @@ def notify(
 
 def track_and_register(result: TrainingResult, registry: ModelRegistry, tracker: Tracker) -> None:
     tracker.init(experiment=MODEL_NAME, experiment_tensorboard=False)
-    run_name = datetime.now(UTC).strftime("run-%Y%m%d-%H%M%S")
+    now = datetime.now(UTC)
+    run_name = now.strftime("run-%Y%m%d-%H%M%S")
     test_mae = result.metadata["test_mae"]
     stressed_mae = result.metadata["stressed_mae"]
 
     champion = registry.load(CHAMPION, eval_model=True)
-    decision = check_gate(test_mae, stressed_mae, champion, result.test, datetime.now(UTC))
+    decision = check_gate(test_mae, stressed_mae, champion, result.test, now)
 
     with tracker.start_run(run_name):
         # before the gate, rejected candidates too (ADR 2)
@@ -224,8 +224,9 @@ def main() -> None:
     if not is_github_actions():
         logger.info("local run, nothing logged or registered")
         return
-    # ModelRegistry sets project and region for aiplatform
-    track_and_register(result, ModelRegistry(), aiplatform)
+    # sets project and region for aiplatform
+    registry = ModelRegistry()
+    track_and_register(result, registry, aiplatform)
 
 
 if __name__ == "__main__":

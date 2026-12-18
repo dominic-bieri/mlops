@@ -43,7 +43,9 @@ def append_new(
 
 
 def main() -> None:
-    ingest(BigQueryClient(), datetime.now(UTC))
+    bq = BigQueryClient()
+    now = datetime.now(UTC)
+    ingest(bq, now)
 
 
 def ingest(bq: BigQueryClient, now: datetime) -> None:

@@ -124,7 +124,10 @@ def test_live_error_is_rolling_mae_over_live_days_across_versions(
 ) -> None:
     client = live_error_client(monkeypatch, ["8"] * 12 + ["9"] * 13)
 
-    rows = client.get("/live-error").json()
+    body = client.get("/live-error").json()
+
+    rows = body["rows"]
+    assert body["window"] == 20
 
     assert [row["date"] for row in rows] == [
         "2026-11-02",
@@ -141,7 +144,7 @@ def test_live_error_is_rolling_mae_over_live_days_across_versions(
 def test_live_error_marks_version_changes(monkeypatch: pytest.MonkeyPatch) -> None:
     client = live_error_client(monkeypatch, ["8"] * 21 + ["9"] * 4)
 
-    rows = client.get("/live-error").json()
+    rows = client.get("/live-error").json()["rows"]
 
     assert [row["model_version"] for row in rows] == ["8", "8", "9", "9", "9", "9"]
     assert [row["new_version"] for row in rows] == [False, False, True, False, False, False]
@@ -152,4 +155,4 @@ def test_live_error_is_empty_before_20_evaluated_live_days(
 ) -> None:
     client = live_error_client(monkeypatch, ["8"] * 25, days=22)
 
-    assert client.get("/live-error").json() == []
+    assert client.get("/live-error").json()["rows"] == []

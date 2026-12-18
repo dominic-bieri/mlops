@@ -1,4 +1,5 @@
-# Live error: live forecasts against the realised volatility, backfill forecasts left out (ADR 7)
+from dataclasses import dataclass
+from datetime import date
 
 import pandas as pd
 
@@ -7,6 +8,18 @@ from sp500_vol.common.baselines import FORECASTS
 # in evaluated live forecasts, about one trading month
 WINDOW = 20
 CURVE_LINES = ["model", "har_rv"]
+
+
+@dataclass
+class LiveStats:
+    forecasts: int
+    evaluated: int
+    mae: dict[str, float | None]
+    since: date | None
+
+
+def to_optional(value: float) -> float | None:
+    return None if pd.isna(value) else float(value)
 
 
 # older rows have no backfill value, they are live
@@ -18,26 +31,24 @@ def get_live(predictions: pd.DataFrame) -> pd.DataFrame:
     return predictions[~is_backfill(predictions)]
 
 
-def get_evaluated(predictions: pd.DataFrame) -> pd.DataFrame:
+def get_live_stats(predictions: pd.DataFrame, version: str) -> LiveStats:
     live = get_live(predictions)
-    return live[live["actual"].notna()]
-
-
-# mean per forecast, only this version
-def get_live_mae(predictions: pd.DataFrame, version: str) -> tuple[int, dict[str, float | None]]:
-    evaluated = get_evaluated(predictions)
-    known = evaluated[evaluated["model_version"] == version]
+    since = None
+    if not live.empty:
+        since = live["date"].min()
+    of_version = live[live["model_version"] == version]
+    evaluated = of_version[of_version["actual"].notna()]
     mae = {}
     for name in FORECASTS:
-        errors = (known[name] - known["actual"]).abs()
+        errors = (evaluated[name] - evaluated["actual"]).abs()
         mean = errors.mean()
-        mae[name] = None if pd.isna(mean) else float(mean)
-    return len(known), mae
+        mae[name] = to_optional(mean)
+    return LiveStats(len(of_version), len(evaluated), mae, since)
 
 
-# rolling mean over the last WINDOW evaluated live forecasts, all versions
 def get_live_error_curve(predictions: pd.DataFrame) -> pd.DataFrame:
-    evaluated = get_evaluated(predictions)
+    live = get_live(predictions)
+    evaluated = live[live["actual"].notna()]
     version = evaluated["model_version"]
     previous = version.shift()
     curve = pd.DataFrame({"date": evaluated["date"], "model_version": version})

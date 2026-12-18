@@ -45,7 +45,9 @@ def make_drift(features: pd.DataFrame, champion: RegisteredModel) -> pd.DataFram
 
 
 def main() -> None:
-    run_batch(BigQueryClient(), ModelRegistry())
+    bq = BigQueryClient()
+    registry = ModelRegistry()
+    run_batch(bq, registry)
 
 
 def run_batch(bq: BigQueryClient, registry: ModelRegistry) -> None:

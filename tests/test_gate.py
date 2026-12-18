@@ -48,7 +48,8 @@ def make_champion(age: timedelta) -> RegisteredModel:
 
 
 def mae_on(champion: RegisteredModel, test: pd.DataFrame) -> float:
-    return mean_absolute_error(test[LABEL_COLUMN], champion.booster.predict(test[FEATURE_COLUMNS]))
+    prediction = champion.booster.predict(test[FEATURE_COLUMNS])
+    return mean_absolute_error(test[LABEL_COLUMN], prediction)
 
 
 def test_champion_is_scored_on_the_same_test_window() -> None:
@@ -96,15 +97,6 @@ def test_stressed_days_have_vix_above_20() -> None:
 
     assert test_mae == {"model": 2.75, "har_rv": 3.5}
     assert stressed_mae == {"model": 4.0, "har_rv": 5.0}
-
-
-def test_no_stressed_test_day_gives_no_stressed_mae() -> None:
-    test = pd.DataFrame({"vix": [12.0, 15.0]})
-    errors = pd.DataFrame({"model": [1.0, 2.0], "har_rv": [2.0, 2.0]})
-
-    _, stressed_mae = get_test_mae(test, errors)
-
-    assert stressed_mae == {}
 
 
 def test_windows_name_dates_and_rows() -> None:

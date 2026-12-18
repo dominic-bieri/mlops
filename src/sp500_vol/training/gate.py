@@ -1,5 +1,3 @@
-# The gate decides if a candidate becomes the champion, all rules from ADR 6
-
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -12,12 +10,9 @@ from sp500_vol.common.schema import FEATURE_COLUMNS, LABEL_COLUMN
 
 logger = logging.getLogger(__name__)
 
-# glossary: stressed day
 VIX_STRESSED = 20
 # an old champion can't block new ones forever
 MAX_CHAMPION_AGE = timedelta(days=180)
-# near a tie the newer data wins
-MAX_ABOVE_CHAMPION = 1.02
 
 
 @dataclass
@@ -30,7 +25,6 @@ def is_stressed(df: pd.DataFrame) -> pd.Series:
     return df["vix"] > VIX_STRESSED
 
 
-# MAE over all test days and over the stressed test days
 def get_test_mae(test: pd.DataFrame, test_errors: pd.DataFrame) -> tuple[dict, dict]:
     test_mae = test_errors.mean().to_dict()
     stressed_errors = test_errors[is_stressed(test)]
@@ -54,12 +48,11 @@ def check_gate(
     # empty = no stressed test day, nothing to check
     if stressed_mae and stressed_mae["model"] > stressed_mae["har_rv"]:
         failed.append("stressed MAE above HAR-RV")
-    if champion_mae is not None and test_mae["model"] > champion_mae * MAX_ABOVE_CHAMPION:
+    if champion_mae is not None and test_mae["model"] > champion_mae * 1.02:
         failed.append("test MAE more than 2 % above champion")
     return GateDecision(failed, champion_mae)
 
 
-# the champion's eval model on the same test window
 def get_champion_mae(
     champion: RegisteredModel | None, test: pd.DataFrame, now: datetime
 ) -> float | None:

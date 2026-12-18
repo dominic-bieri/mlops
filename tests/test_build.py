@@ -153,7 +153,7 @@ def test_local_build_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     bq = FakeBigQuery()
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
 
-    build.update_feature_store(bq, FakeRegistry(), ONE_DAY_BEHIND)
+    build.update_feature_store(bq, FakeRegistry, ONE_DAY_BEHIND)
 
     assert bq.written_tables == []
 
@@ -175,7 +175,7 @@ def test_stale_run_writes_nothing(github_run_summary: Path) -> None:
     bq = FakeBigQuery()
 
     with pytest.raises(ValueError, match="2 trading day"):
-        build.update_feature_store(bq, FakeRegistry(), TWO_DAYS_BEHIND)
+        build.update_feature_store(bq, FakeRegistry, TWO_DAYS_BEHIND)
 
     assert bq.written_tables == []
     assert bq.snapshots == ["features_20240101_210000"]
@@ -187,7 +187,7 @@ def test_run_one_day_behind_writes_and_warns(
 ) -> None:
     bq = FakeBigQuery()
 
-    build.update_feature_store(bq, FakeRegistry(), ONE_DAY_BEHIND)
+    build.update_feature_store(bq, FakeRegistry, ONE_DAY_BEHIND)
 
     assert bq.written_tables == ["features"]
     assert bq.snapshots == ["features_20240522_210000"]

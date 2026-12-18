@@ -16,10 +16,11 @@ from sp500_vol.common.schema import (
     PREDICTIONS_TABLE,
 )
 from sp500_vol.inference.live_error import (
-    get_live,
+    WINDOW,
     get_live_error_curve,
-    get_live_mae,
+    get_live_stats,
     is_backfill,
+    to_optional,
 )
 
 # a weekend plus a Monday holiday, a day arrives the next morning
@@ -45,6 +46,11 @@ class LiveErrorRow(BaseModel):
     new_version: bool
     model: float
     har_rv: float
+
+
+class LiveError(BaseModel):
+    window: int
+    rows: list[LiveErrorRow]
 
 
 class ModelInfo(BaseModel):
@@ -107,10 +113,6 @@ def is_stale(newest: date, today: date) -> bool:
     return (today - newest).days > MAX_AGE_DAYS
 
 
-def to_optional(value: float) -> float | None:
-    return None if pd.isna(value) else float(value)
-
-
 # the batch job makes the forecast, the predictions table is the log (ADR 7)
 @app.get("/predictions")
 def predictions() -> list[PredictionRow]:
@@ -126,11 +128,7 @@ def model() -> ModelInfo:
     newest = rows.iloc[-1]
     version = newest["model_version"]
     registered = get_model(version)
-    live_days, live_mae = get_live_mae(rows, version)
-    live = get_live(rows)
-    live_since = None
-    if not live.empty:
-        live_since = live["date"].min()
+    live = get_live_stats(rows, version)
     return ModelInfo(
         model_version=version,
         run=registered.run,
@@ -138,18 +136,19 @@ def model() -> ModelInfo:
         training_commit=registered.git_commit,
         train_end=registered.train_end,
         test_mae=registered.test_mae,
-        live_days=live_days,
-        live_mae=live_mae,
-        live_forecasts=int((live["model_version"] == version).sum()),
-        live_since=live_since,
+        live_days=live.evaluated,
+        live_mae=live.mae,
+        live_forecasts=live.forecasts,
+        live_since=live.since,
         drifted=get_drifted(read_drift(), version),
         api_commit=get_git_commit(),
         stale=is_stale(newest["date"], datetime.now(NEW_YORK).date()),
     )
 
 
-# for the UI chart, the API computes it so UI and /model use the same rule (ADR 7)
 @app.get("/live-error")
-def live_error() -> list[LiveErrorRow]:
-    curve = get_live_error_curve(read_predictions())
-    return [LiveErrorRow(**row) for row in curve.to_dict("records")]
+def live_error() -> LiveError:
+    predictions = read_predictions()
+    curve = get_live_error_curve(predictions)
+    rows = curve.to_dict("records")
+    return LiveError(window=WINDOW, rows=rows)

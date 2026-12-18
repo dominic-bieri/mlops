@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 
 import numpy as np
@@ -79,8 +80,12 @@ def build_features(sp500: pd.DataFrame, vix: pd.DataFrame) -> pd.DataFrame:
     return df[columns].reset_index(drop=True)
 
 
-def clean_up_snapshots(bq: BigQueryClient, registry: ModelRegistry, today: date) -> list[str]:
+def clean_up_snapshots(
+    bq: BigQueryClient, make_registry: Callable[[], ModelRegistry], today: date
+) -> list[str]:
+    # features and snapshot are written, a registry error only warns
     try:
+        registry = make_registry()
         return delete_old_snapshots(bq, registry, today)
     except Exception as e:
         logger.exception("snapshot cleanup failed")
@@ -89,10 +94,14 @@ def clean_up_snapshots(bq: BigQueryClient, registry: ModelRegistry, today: date)
 
 
 def main() -> None:
-    update_feature_store(BigQueryClient(), ModelRegistry(), datetime.now(UTC))
+    bq = BigQueryClient()
+    now = datetime.now(UTC)
+    update_feature_store(bq, ModelRegistry, now)
 
 
-def update_feature_store(bq: BigQueryClient, registry: ModelRegistry, now: datetime) -> None:
+def update_feature_store(
+    bq: BigQueryClient, make_registry: Callable[[], ModelRegistry], now: datetime
+) -> None:
     sp500 = bq.read_table(SP500_TABLE)
     vix = bq.read_table(VIX_TABLE)
     features = build_features(sp500, vix)
@@ -111,7 +120,7 @@ def update_feature_store(bq: BigQueryClient, registry: ModelRegistry, now: datet
     bq.replace_all(features, FEATURES_TABLE)
     snapshot = get_snapshot_name(now)
     bq.create_snapshot(FEATURES_TABLE, snapshot, f"commit {get_git_commit()}")
-    deleted = clean_up_snapshots(bq, registry, now.date())
+    deleted = clean_up_snapshots(bq, make_registry, now.date())
     github_summary(
         "Features: new snapshot",
         [

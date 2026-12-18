@@ -14,9 +14,7 @@ LINES = {
     "vix_scaled": ("VIX scaled", "#e0a3a3"),
     "actual": ("Actual", "#10b981"),
 }
-# the API computes the live error curve (ADR 7)
 ERROR_LINES = ["model", "har_rv"]
-LIVE_ERROR_WINDOW = 20
 # in trading days
 PRESETS = {"3 months": 63, "1 year": 252, "All": None}
 
@@ -49,8 +47,9 @@ with st.spinner("Loading, the service may need a few seconds to wake up."):
             "predicted_at",
         ],
     )
+    live_error = get("/live-error")
     error = pd.DataFrame(
-        get("/live-error"), columns=["date", "model_version", "new_version", *ERROR_LINES]
+        live_error["rows"], columns=["date", "model_version", "new_version", *ERROR_LINES]
     )
     forecast = rows.iloc[-1]
 
@@ -114,11 +113,11 @@ else:
     st.info("Select at least one line.")
 
 st.caption(
-    f"Live error: MAE of the last {LIVE_ERROR_WINDOW} evaluated live forecasts, "
+    f"Live error: MAE of the last {live_error['window']} evaluated live forecasts, "
     "all model versions. Dashed line: new model version."
 )
 if error.empty:
-    st.info(f"The curve starts after {LIVE_ERROR_WINDOW} evaluated live forecasts.")
+    st.info(f"The curve starts after {live_error['window']} evaluated live forecasts.")
 else:
     live_error_chart = make_live_error_chart(error)
     st.altair_chart(live_error_chart, width="stretch")
