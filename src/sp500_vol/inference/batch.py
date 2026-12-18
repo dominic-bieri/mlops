@@ -14,8 +14,15 @@ from sp500_vol.inference.drift import get_drift
 logger = logging.getLogger(__name__)
 
 
-def get_new_days(features: pd.DataFrame, predicted: set[date], train_end: date) -> pd.DataFrame:
-    unseen = features[features["date"] > train_end]
+def get_new_days(
+    features: pd.DataFrame, predicted: set[date], champion: RegisteredModel
+) -> pd.DataFrame:
+    # first model: backfill from train_end
+    start = champion.train_end
+    # later: after data_end, no overlap with the labels of train_end (ADR 7)
+    if predicted:
+        start = champion.data_end
+    unseen = features[features["date"] > start]
     missing = [day not in predicted for day in unseen["date"]]
     return unseen[missing].sort_values("date")
 
@@ -56,7 +63,7 @@ def run_batch(bq: BigQueryClient, registry: ModelRegistry) -> None:
     if champion is None:
         raise RuntimeError("no model, run the training pipeline first")
     predicted = bq.get_dates(PREDICTIONS_TABLE)
-    new_days = get_new_days(features, predicted, champion.train_end)
+    new_days = get_new_days(features, predicted, champion)
     if new_days.empty:
         github_summary(
             "Inference: no new feature day",

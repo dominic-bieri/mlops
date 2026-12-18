@@ -119,43 +119,37 @@ def live_error_client(
     return TestClient(api.app)
 
 
-def test_live_error_is_rolling_mae_over_live_days_across_versions(
+def test_live_error_is_the_mean_of_all_known_live_forecasts_so_far(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client = live_error_client(monkeypatch, ["8"] * 12 + ["9"] * 13)
 
-    body = client.get("/live-error").json()
+    rows = client.get("/live-error").json()
 
-    rows = body["rows"]
-    assert body["window"] == 20
-
-    assert [row["date"] for row in rows] == [
-        "2026-11-02",
-        "2026-11-03",
-        "2026-11-04",
-        "2026-11-05",
-        "2026-11-06",
-        "2026-11-09",
-    ]
-    assert [row["model"] for row in rows] == [9.5, 10.5, 11.5, 12.5, 13.5, 14.5]
-    assert [row["har_rv"] for row in rows] == [2.0] * 6
+    assert len(rows) == 25
+    assert rows[0]["date"] == "2026-10-06"
+    model = [row["model"] for row in rows]
+    assert model[:4] == [0.0, 0.5, 1.0, 1.5]
+    assert model[-1] == 12.0
+    assert [row["har_rv"] for row in rows] == [2.0] * 25
 
 
 def test_live_error_marks_version_changes(monkeypatch: pytest.MonkeyPatch) -> None:
     client = live_error_client(monkeypatch, ["8"] * 21 + ["9"] * 4)
 
-    rows = client.get("/live-error").json()["rows"]
+    rows = client.get("/live-error").json()
 
-    assert [row["model_version"] for row in rows] == ["8", "8", "9", "9", "9", "9"]
-    assert [row["new_version"] for row in rows] == [False, False, True, False, False, False]
+    new_version = [row["new_version"] for row in rows]
+    assert new_version == [False] * 21 + [True] + [False] * 3
+    assert rows[21]["model_version"] == "9"
 
 
-def test_live_error_is_empty_before_20_evaluated_live_days(
+def test_live_error_is_empty_without_known_live_forecasts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    client = live_error_client(monkeypatch, ["8"] * 25, days=22)
+    client = live_error_client(monkeypatch, ["8"] * 25, days=3)
 
-    assert client.get("/live-error").json()["rows"] == []
+    assert client.get("/live-error").json() == []
 
 
 def test_runs_show_test_mae_and_registered_version(monkeypatch: pytest.MonkeyPatch) -> None:

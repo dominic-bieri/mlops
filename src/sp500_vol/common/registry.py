@@ -35,10 +35,13 @@ def make_eval_metadata(
 
 
 # test scores stay from the eval model (ADR 6)
-def make_served_metadata(eval_metadata: dict, train_end: date, baselines: dict) -> dict:
+def make_served_metadata(
+    eval_metadata: dict, train_end: date, data_end: date, baselines: dict
+) -> dict:
     metadata = eval_metadata.copy()
     metadata["eval_train_end"] = eval_metadata["train_end"]
     metadata["train_end"] = str(train_end)
+    metadata["data_end"] = str(data_end)
     metadata.update(baselines)
     return metadata
 
@@ -65,6 +68,13 @@ class RegisteredModel:
         if "eval_train_end" not in self.metadata:
             return self.train_end
         return date.fromisoformat(self.metadata["eval_train_end"])
+
+    @property
+    def data_end(self) -> date:
+        # older versions: train_end
+        if "data_end" not in self.metadata:
+            return self.train_end
+        return date.fromisoformat(self.metadata["data_end"])
 
     @property
     def test_mae(self) -> dict[str, float]:

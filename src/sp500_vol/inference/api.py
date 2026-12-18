@@ -17,7 +17,6 @@ from sp500_vol.common.schema import (
     PREDICTIONS_TABLE,
 )
 from sp500_vol.inference.live_error import (
-    WINDOW,
     get_live_error_curve,
     get_live_stats,
     is_backfill,
@@ -59,11 +58,6 @@ class LiveErrorRow(BaseModel):
     new_version: bool
     model: float
     har_rv: float
-
-
-class LiveError(BaseModel):
-    window: int
-    rows: list[LiveErrorRow]
 
 
 class RunRow(BaseModel):
@@ -193,11 +187,11 @@ def model() -> ModelInfo:
 
 
 @app.get("/live-error")
-def live_error() -> LiveError:
+def live_error() -> list[LiveErrorRow]:
     predictions = read_predictions()
     curve = get_live_error_curve(predictions)
-    rows = curve.to_dict("records")
-    return LiveError(window=WINDOW, rows=rows)
+    records = curve.to_dict("records")
+    return [LiveErrorRow(**row) for row in records]
 
 
 @app.get("/runs")

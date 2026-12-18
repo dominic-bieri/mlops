@@ -1,8 +1,11 @@
+from datetime import UTC, date, datetime
+
 import numpy as np
 from fake_data import FakeRegistry, make_features
 from sklearn.linear_model import LinearRegression
 
 from sp500_vol.common.baselines import FORECASTS, HAR_COLUMNS, get_baselines, get_forecasts
+from sp500_vol.common.registry import RegisteredModel
 from sp500_vol.common.schema import LABEL_COLUMN
 from sp500_vol.inference.batch import get_backfill, get_new_days
 from sp500_vol.training.model import refit_model
@@ -36,38 +39,57 @@ def test_metadata_has_baselines_and_train_end_of_served_model() -> None:
     evaluated = registry.files["run-1"]["eval_metadata.json"]
     assert set(served["har_coef"]) == set(HAR_COLUMNS)
     assert served["train_end"] == str(features["date"].iloc[-6])
+    assert served["data_end"] == str(features["date"].iloc[-1])
     assert served["eval_train_end"] == evaluated["train_end"]
     assert served["har_intercept"] != evaluated["har_intercept"]
     assert set(served["test_mae"]) == {"model", "rv_20d", "har_rv", "vix_scaled"}
 
 
+def make_champion(train_end: date, data_end: date | None = None) -> RegisteredModel:
+    metadata = {"train_end": str(train_end)}
+    if data_end is not None:
+        metadata["data_end"] = str(data_end)
+    return RegisteredModel("9", {}, datetime(2026, 12, 18, tzinfo=UTC), metadata, None)
+
+
 def test_first_run_fills_test_period_as_backfill() -> None:
     features = make_features(30, seed=1)
-    train_end = features["date"].iloc[19]
+    champion = make_champion(features["date"].iloc[19], features["date"].iloc[29])
 
-    new_days = get_new_days(features, set(), train_end)
+    new_days = get_new_days(features, set(), champion)
     backfill = get_backfill(new_days["date"], set())
 
     assert new_days["date"].tolist() == features["date"].iloc[20:].tolist()
     assert backfill.tolist() == [True] * 9 + [False]
 
 
+def test_new_champion_skips_days_its_training_data_covers() -> None:
+    features = make_features(30, seed=1)
+    done = set(features["date"].iloc[:22])
+    champion = make_champion(features["date"].iloc[19], features["date"].iloc[25])
+
+    new_days = get_new_days(features, done, champion)
+
+    assert new_days["date"].tolist() == features["date"].iloc[26:].tolist()
+
+
 def test_catches_up_missed_days_as_live() -> None:
     features = make_features(30, seed=1)
     done = set(features["date"].iloc[:27])
+    champion = make_champion(features["date"].iloc[10], features["date"].iloc[15])
 
-    new_days = get_new_days(features, done, features["date"].iloc[10])
+    new_days = get_new_days(features, done, champion)
     backfill = get_backfill(new_days["date"], done)
 
     assert new_days["date"].tolist() == features["date"].iloc[27:].tolist()
     assert not backfill.any()
 
 
-def test_fills_test_period_before_first_live_forecast() -> None:
+def test_older_version_fills_test_period_before_first_live_forecast() -> None:
     features = make_features(30, seed=1)
     done = {features["date"].iloc[25]}
 
-    new_days = get_new_days(features, done, features["date"].iloc[19])
+    new_days = get_new_days(features, done, make_champion(features["date"].iloc[19]))
     backfill = get_backfill(new_days["date"], done).tolist()
 
     assert len(new_days) == 9
@@ -76,5 +98,6 @@ def test_fills_test_period_before_first_live_forecast() -> None:
 
 def test_nothing_new_twice() -> None:
     features = make_features(30, seed=1)
+    champion = make_champion(features["date"].iloc[0])
 
-    assert get_new_days(features, set(features["date"]), features["date"].iloc[0]).empty
+    assert get_new_days(features, set(features["date"]), champion).empty

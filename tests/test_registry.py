@@ -102,19 +102,22 @@ def test_champion_knows_its_training_days_and_origin(monkeypatch: pytest.MonkeyP
 
 def test_served_version_moves_train_end_and_keeps_eval_scores() -> None:
     eval_metadata = make_eval_metadata(date(2025, 12, 1), {"model": 2.5}, {}, {"vix_factor": 0.8})
-    metadata = make_served_metadata(eval_metadata, date(2026, 12, 10), {"vix_factor": 0.9})
+    metadata = make_served_metadata(
+        eval_metadata, date(2026, 12, 10), date(2026, 12, 17), {"vix_factor": 0.9}
+    )
     labels = make_labels("run-1", "abc", "features_1")
 
     served = RegisteredModel("9", labels, CREATED, metadata, None)
 
     assert served.train_end == date(2026, 12, 10)
+    assert served.data_end == date(2026, 12, 17)
     assert served.drift_reference_end == date(2025, 12, 1)
     assert served.test_mae == {"model": 2.5}
     assert served.metadata["vix_factor"] == 0.9
     assert (served.run, served.git_commit, served.snapshot) == ("run-1", "abc", "features_1")
 
 
-def test_drift_reference_of_older_version_ends_with_train_end(
+def test_older_version_ends_drift_reference_and_data_at_train_end(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     files = {"model.txt": model_text(), "metadata.json": json.dumps({"train_end": "2025-12-01"})}
@@ -122,6 +125,7 @@ def test_drift_reference_of_older_version_ends_with_train_end(
     champion = fake_registry(monkeypatch, files).load(CHAMPION)
 
     assert champion.drift_reference_end == date(2025, 12, 1)
+    assert champion.data_end == date(2025, 12, 1)
 
 
 def test_load_for_gate_returns_eval_model(monkeypatch: pytest.MonkeyPatch) -> None:

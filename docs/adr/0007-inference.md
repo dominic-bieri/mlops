@@ -9,7 +9,7 @@ The UI must be public and cost nothing when nobody looks. An Agent Platform endp
 
 - Batch prediction only, because the forecast needs no input from the request and changes once a day
 - Own workflow `inference-pipeline`, started by the feature pipeline with `workflow_dispatch`. `workflow_run` is not possible, Google only accepts tokens from `push`, `schedule` and `workflow_dispatch`
-- One row in `predictions` per feature day after `train_end` of the champion. A missed run is caught up
+- One row in `predictions` per feature day after the newest training data of the champion (`data_end`), the first champion after `train_end`. A missed run is caught up
 - Days before the first live forecast are marked `backfill`. They are the test window of the first champion, forecast later, so the chart has history. The live MAE leaves them out
 - Features come from the `features` table, the same values as in training
 - Baselines are fitted at training and saved in `metadata.json` next to the model
@@ -18,7 +18,7 @@ The UI must be public and cost nothing when nobody looks. An Agent Platform endp
 - For live errors the API joins `predictions` with the label in `features`, once it is known
 - The API is FastAPI on Cloud Run and serves `predictions`, the registry entry of the model version and all training runs from Experiments
 - The UI is Streamlit as a second Cloud Run service and only calls the API
-- `/live-error` serves the rolling MAE of the last 20 evaluated live forecasts across versions, the UI only draws it
+- `/live-error` serves the MAE of all known live forecasts so far, across versions, the UI only draws it
 - Both scale from 0 to 1 instance
 - Deploy on every push to `main`. New revision without traffic, smoke test, then all traffic
 - The smoke test checks the commit and a forecast, not the champion version. The API shows the version of the newest forecast, it changes with the next feature run
@@ -33,3 +33,5 @@ The UI must be public and cost nothing when nobody looks. An Agent Platform endp
 - A failed inference run only turns its own badge red, not the feature run
 - The first deploy fails because `predictions` is empty. Run the feature pipeline once, then run the deploy job again
 - A champion without `metadata.json` can't be served
+- Days between `train_end` and `data_end` that a new champion would catch up stay without forecast
+- The live error uses the current label formula, a changed formula changes it too

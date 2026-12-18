@@ -12,7 +12,7 @@ LINES = {
     "har_rv": ("HAR-RV", "#d4b483"),
     "rv_20d": ("20-day vol", "#b8a9d9"),
     "vix_scaled": ("VIX scaled", "#e0a3a3"),
-    "actual": ("Actual", "#10b981"),
+    "actual": ("Realised", "#10b981"),
 }
 ERROR_LINES = ["model", "har_rv"]
 RUN_LABELS = {
@@ -40,9 +40,13 @@ def get(path: str) -> dict | list:
 
 
 st.set_page_config(page_title="S&P 500 Volatility Forecast", layout="wide")
-st.title("S&P 500 volatility, next 5 trading days")
+st.title("S&P 500 volatility forecast")
+st.write(
+    "Volatility of SPY over the next 5 trading days, in percent per year. "
+    "Updated after each US trading day. Not a trading signal."
+)
 
-with st.spinner("Loading, the service may need a few seconds to wake up."):
+with st.spinner("Loading. The service may need a few seconds to start."):
     model = get("/model")
     rows = pd.DataFrame(
         get("/predictions"),
@@ -58,9 +62,8 @@ with st.spinner("Loading, the service may need a few seconds to wake up."):
             "predicted_at",
         ],
     )
-    live_error = get("/live-error")
     error = pd.DataFrame(
-        live_error["rows"], columns=["date", "model_version", "new_version", *ERROR_LINES]
+        get("/live-error"), columns=["date", "model_version", "new_version", *ERROR_LINES]
     )
     runs = pd.DataFrame(get("/runs"), columns=list(RUN_LABELS))
     forecast = rows.iloc[-1]
@@ -94,18 +97,22 @@ def make_live_error_chart(error: pd.DataFrame) -> alt.LayerChart:
     return mae_lines + rules + versions
 
 
-st.metric("Forecast", f"{forecast['model']:.1f} %")
+if model["stale"]:
+    st.warning("The data is older than expected. The feature pipeline may have failed.")
+
+forecast_column, vix_column, version_column, date_column = st.columns(4)
+forecast_column.metric("Forecast", f"{forecast['model']:.1f} %")
+vix_column.metric("VIX", f"{forecast['vix']:.1f}")
+version_column.metric("Model version", model["model_version"])
+date_column.metric("Data from", forecast["date"])
 # 2026-11-14T15:01:30Z -> 2026-11-14 15:01
 predicted_at = forecast["predicted_at"][:16].replace("T", " ")
+drifted = ", ".join(model["drifted"]) or "none"
 st.caption(
-    f"Model version {model['model_version']} (trained until {model['train_end']}) · "
-    f"features as of {forecast['date']} · forecast made {predicted_at} UTC · "
-    f"VIX {forecast['vix']:.1f} · "
-    f"drift: {', '.join(model['drifted']) or 'none'}"
+    f"Forecast made {predicted_at} UTC. Model trained until {model['train_end']}. Drift: {drifted}."
 )
-if model["stale"]:
-    st.warning("Data is older than expected, the feature pipeline may have failed.")
 
+st.subheader("History")
 chart = rows.set_index(pd.to_datetime(rows["date"]))
 preset = st.segmented_control("Range", list(PRESETS), default="3 months")
 if days := PRESETS.get(preset):
@@ -114,7 +121,7 @@ lines = st.pills(
     "Lines", list(LINES), selection_mode="multi", default=["model", "actual"], format_func=label
 )
 if chart.empty:
-    st.info("No forecasts yet, the first comes with the next feature run.")
+    st.info("No forecasts yet. The first one comes with the next feature run.")
 elif lines:
     st.line_chart(
         chart[lines].rename(columns=label),
@@ -123,41 +130,38 @@ elif lines:
     )
 else:
     st.info("Select at least one line.")
+history_text = "The realised volatility is known 5 trading days after the forecast."
+if model["live_since"] is not None:
+    history_text += f" Before {model['live_since']}: test period, forecast later."
+st.caption(history_text)
 
+st.subheader("Live error")
 st.caption(
-    f"Live error: MAE of the last {live_error['window']} evaluated live forecasts, "
-    "all model versions. Dashed line: new model version."
+    "Mean absolute error of all live forecasts so far, once the realised volatility is known. "
+    "The dashed line marks a new model version."
 )
 if error.empty:
-    st.info(f"The curve starts after {live_error['window']} evaluated live forecasts.")
+    st.info("The curve starts when the realised volatility of the first live forecast is known.")
 else:
     live_error_chart = make_live_error_chart(error)
     st.altair_chart(live_error_chart, width="stretch")
 
+st.subheader("Model and baselines")
+st.caption("Mean absolute error in percentage points. Lower is better.")
 mae = pd.DataFrame(
     [model["test_mae"], model["live_mae"]],
     index=[
-        "Test (eval model, 12-month test window)",
-        f"Live ({model['live_days']} of {model['live_forecasts']} forecasts evaluated)",
+        "Test, last 12 months",
+        f"Live, {model['live_days']} of {model['live_forecasts']} forecasts known",
     ],
 )
 forecasts = [name for name in LINES if name != "actual"]
-st.caption("Mean absolute error (MAE) in percentage points, lower is better.")
 st.table(mae[forecasts].rename(columns=label).style.format("{:.2f}", na_rep="–"))
 
+st.subheader("Training runs")
 st.caption(
-    "Training runs, test MAE on the 12-month test window of each run. Champion: the champion's "
-    f"eval model on the same days. Version: registered model, version {model['model_version']} "
-    "makes the forecasts."
+    "Test error of each run. Champion: the champion at that time, on the same days. "
+    "A run gets a version only if it passed the gate."
 )
 run_table = runs.rename(columns=RUN_LABELS).style.format(precision=2, na_rep="–")
 st.dataframe(run_table, hide_index=True)
-
-live_since = model["live_since"]
-if live_since is None:
-    live_since = "the next feature run"
-st.caption(
-    "Annualized volatility of SPY in percent, forecast for the next 5 trading days, the actual "
-    f"value is known 5 trading days later. Live since {live_since}, "
-    "before: test period, forecast later. Not a trading signal."
-)

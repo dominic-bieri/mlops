@@ -1,7 +1,7 @@
 import logging
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Protocol
 
 import lightgbm as lgb
@@ -47,6 +47,7 @@ class Tracker(Protocol):
 @dataclass
 class TrainingResult:
     eval_model: lgb.LGBMRegressor
+    data_end: date
     labelled: pd.DataFrame
     params: dict
     test: pd.DataFrame
@@ -123,8 +124,17 @@ def train_and_evaluate(features: pd.DataFrame, snapshot: str) -> TrainingResult:
     stressed_text = format_mae(stressed_mae)
     logger.info("test mae: %s", test_text)
     logger.info("stressed mae: %s", stressed_text)
+    data_end = features["date"].max()
     return TrainingResult(
-        eval_model, labelled, params, test, test_mae, stressed_mae, metadata, errors_by_year
+        eval_model=eval_model,
+        data_end=data_end,
+        labelled=labelled,
+        params=params,
+        test=test,
+        test_mae=test_mae,
+        stressed_mae=stressed_mae,
+        metadata=metadata,
+        errors_by_year=errors_by_year,
     )
 
 
@@ -141,7 +151,9 @@ def refit_and_register(registry: ModelRegistry, result: TrainingResult, run_name
     served_model = refit_model(result.labelled, params["trees"])
     newest_label_day = result.labelled["date"].max()
     served_baselines = get_baselines(result.labelled)
-    metadata = make_served_metadata(result.metadata, newest_label_day, served_baselines)
+    metadata = make_served_metadata(
+        result.metadata, newest_label_day, result.data_end, served_baselines
+    )
     return registry.register(served_model, metadata, run_name, description, labels)
 
 

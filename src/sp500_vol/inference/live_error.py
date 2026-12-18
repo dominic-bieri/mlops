@@ -5,8 +5,6 @@ import pandas as pd
 
 from sp500_vol.common.baselines import FORECASTS
 
-# in evaluated live forecasts, about one trading month
-WINDOW = 20
 CURVE_LINES = ["model", "har_rv"]
 
 
@@ -53,8 +51,8 @@ def get_live_error_curve(predictions: pd.DataFrame) -> pd.DataFrame:
     previous = version.shift()
     curve = pd.DataFrame({"date": evaluated["date"], "model_version": version})
     curve["new_version"] = previous.notna() & (version != previous)
+    # mean of all known live forecasts up to each day
     for name in CURVE_LINES:
         absolute = (evaluated[name] - evaluated["actual"]).abs()
-        curve[name] = absolute.rolling(WINDOW).mean()
-    curve = curve.dropna(subset=CURVE_LINES)
+        curve[name] = absolute.expanding().mean()
     return curve.reset_index(drop=True)
