@@ -1,5 +1,5 @@
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import numpy as np
 import pandas as pd
@@ -14,10 +14,11 @@ from sp500_vol.common.schema import (
     LABEL_COLUMN,
     NEW_YORK,
     SNAPSHOT_PREFIX,
+    SNAPSHOT_TIME_FORMAT,
     SP500_TABLE,
     VIX_TABLE,
 )
-from sp500_vol.features.snapshots import delete_unused_snapshots
+from sp500_vol.features.snapshots import delete_old_snapshots
 from sp500_vol.features.validate import check_freshness, validate_features
 
 logger = logging.getLogger(__name__)
@@ -79,9 +80,9 @@ def build_features(sp500: pd.DataFrame, vix: pd.DataFrame) -> pd.DataFrame:
     return df[columns].reset_index(drop=True)
 
 
-def clean_up_snapshots(bq: BigQueryClient) -> list[str]:
+def clean_up_snapshots(bq: BigQueryClient, today: date) -> list[str]:
     try:
-        return delete_unused_snapshots(bq)
+        return delete_old_snapshots(bq, today)
     except Exception as e:
         logger.exception("snapshot cleanup failed")
         github_warning("Features: snapshot cleanup failed", type(e).__name__)
@@ -89,7 +90,7 @@ def clean_up_snapshots(bq: BigQueryClient) -> list[str]:
 
 
 def get_snapshot_name(built_at: datetime) -> str:
-    return SNAPSHOT_PREFIX + built_at.strftime("%Y%m%d_%H%M%S")
+    return SNAPSHOT_PREFIX + built_at.strftime(SNAPSHOT_TIME_FORMAT)
 
 
 def main() -> None:
@@ -104,11 +105,12 @@ def main() -> None:
         logger.info("local run, nothing written")
         return
 
-    validate_features(features, datetime.now(UTC).date())
+    now = datetime.now(UTC)
+    validate_features(features, now.date())
     bq.replace_all(features, FEATURES_TABLE)
-    snapshot = get_snapshot_name(datetime.now(UTC))
+    snapshot = get_snapshot_name(now)
     bq.create_snapshot(FEATURES_TABLE, snapshot, f"commit {get_git_commit()}")
-    deleted = clean_up_snapshots(bq)
+    deleted = clean_up_snapshots(bq, now.date())
     newest = features["date"].max()
     github_summary(
         "Features: new snapshot",

@@ -1,4 +1,6 @@
+from contextlib import nullcontext
 from datetime import date
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -24,6 +26,67 @@ class FakeBigQuery:
 
     def append(self, df: pd.DataFrame, table: str) -> None:
         self.written_tables.append(table)
+
+
+class FakeTracker:
+    def __init__(self) -> None:
+        self.run_name = ""
+        self.params: dict = {}
+
+    def init(self, **kwargs: object) -> None:
+        pass
+
+    def start_run(self, run_name: str) -> nullcontext:
+        self.run_name = run_name
+        return nullcontext()
+
+    def log_params(self, params: dict) -> None:
+        self.params.update(params)
+
+    def log_metrics(self, metrics: dict) -> None:
+        pass
+
+
+def run_training_with_test_mae(
+    monkeypatch: pytest.MonkeyPatch, summary: Path, test_mae: float
+) -> tuple[FakeRegistry, FakeTracker]:
+    features = make_features(2000, seed=1, start="2018-01-01")
+    result = train.train_and_evaluate(features, "features_test")
+    result.metadata["test_mae"]["model"] = test_mae
+    registry = FakeRegistry(features)
+    tracker = FakeTracker()
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(train, "ModelRegistry", lambda: registry)
+    monkeypatch.setattr(train, "aiplatform", tracker)
+
+    train.track_and_register(result)
+
+    return registry, tracker
+
+
+def test_rejected_candidate_is_stored_and_nothing_registered(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    summary = tmp_path / "summary.md"
+
+    registry, tracker = run_training_with_test_mae(monkeypatch, summary, 99.0)
+
+    candidate_uri = f"gs://models/{tracker.run_name}"
+    assert registry.candidates == [tracker.run_name]
+    assert registry.registered == []
+    assert tracker.params["candidate_uri"] == candidate_uri
+    assert tracker.params["model_version"] == "none"
+    assert f"Candidate: {candidate_uri}" in summary.read_text()
+
+
+def test_passing_candidate_is_stored_and_registered(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    registry, tracker = run_training_with_test_mae(monkeypatch, tmp_path / "summary.md", 0.0)
+
+    assert registry.candidates == [tracker.run_name]
+    assert registry.registered == [tracker.run_name]
+    assert tracker.params["model_version"] == "4"
 
 
 def test_local_training_tracks_and_registers_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

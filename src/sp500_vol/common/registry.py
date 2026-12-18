@@ -17,6 +17,7 @@ CHAMPION = "champion"
 # registry needs an image, inference runs on Cloud Run
 SERVING_IMAGE = "us-docker.pkg.dev/cloudrun/container/placeholder:latest"
 MODEL_FILE = "model.txt"
+EVAL_MODEL_FILE = "eval_model.txt"
 METADATA_FILE = "metadata.json"
 
 
@@ -61,19 +62,22 @@ class ModelRegistry:
             booster,
         )
 
+    def store_candidate(self, model: lgb.LGBMRegressor, metadata: dict, run_name: str) -> str:
+        self._upload(f"{run_name}/{EVAL_MODEL_FILE}", model.booster_.model_to_string())
+        self._upload(f"{run_name}/{METADATA_FILE}", json.dumps(metadata, indent=2))
+        return self._get_folder(run_name)
+
     def register(
         self,
         model: lgb.LGBMRegressor,
-        metadata: dict,
         run_name: str,
         description: str,
         labels: dict[str, str],
     ) -> str:
         self._upload(f"{run_name}/{MODEL_FILE}", model.booster_.model_to_string())
-        self._upload(f"{run_name}/{METADATA_FILE}", json.dumps(metadata, indent=2))
         registered = aiplatform.Model.upload(
             display_name=MODEL_NAME,
-            artifact_uri=f"gs://{self.bucket.name}/{run_name}",
+            artifact_uri=self._get_folder(run_name),
             serving_container_image_uri=SERVING_IMAGE,
             parent_model=self._get_parent(),
             version_aliases=[CHAMPION],
@@ -92,6 +96,9 @@ class ModelRegistry:
             if "snapshot" in version.labels:
                 snapshots.add(version.labels["snapshot"])
         return snapshots
+
+    def _get_folder(self, run_name: str) -> str:
+        return f"gs://{self.bucket.name}/{run_name}"
 
     def _upload(self, path: str, text: str) -> None:
         self.bucket.blob(path).upload_from_string(text)

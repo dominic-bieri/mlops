@@ -51,6 +51,16 @@ class FakeRegistry:
         metadata = {"train_end": str(train_days["date"].max()), **get_baselines(train_days)}
         created = datetime.now(UTC)
         self.champion = RegisteredModel("3", {"run": "run-1"}, created, metadata, booster)
+        self.candidates: list[str] = []
+        self.registered: list[str] = []
 
     def load(self, version: str) -> RegisteredModel | None:
         return self.champion
+
+    def store_candidate(self, model: object, metadata: dict, run_name: str) -> str:
+        self.candidates.append(run_name)
+        return f"gs://models/{run_name}"
+
+    def register(self, model: object, run_name: str, description: str, labels: dict) -> str:
+        self.registered.append(run_name)
+        return "4"

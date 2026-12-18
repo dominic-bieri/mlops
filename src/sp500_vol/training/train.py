@@ -123,17 +123,22 @@ def register(registry: ModelRegistry, result: TrainingResult, run_name: str) -> 
         "git_commit": params["git_commit"],
         "snapshot": params["snapshot"],
     }
-    return registry.register(result.model, result.metadata, run_name, description, labels)
+    return registry.register(result.model, run_name, description, labels)
 
 
 def notify(
-    result: TrainingResult, run_name: str, current_mae: float | None, model_version: str | None
+    result: TrainingResult,
+    run_name: str,
+    candidate_uri: str,
+    current_mae: float | None,
+    model_version: str | None,
 ) -> None:
     test_mae = ", ".join(f"{name} {mae:.4f}" for name, mae in result.metadata["test_mae"].items())
     current_text = "none" if current_mae is None else f"{current_mae:.4f}"
     details = [
         f"Test MAE: {test_mae}, champion {current_text}",
         f"Run: {run_name}",
+        f"Candidate: {candidate_uri}",
     ]
     if model_version is None:
         github_summary("🔴 Training: no new model", ["Champion unchanged", *details])
@@ -158,7 +163,10 @@ def track_and_register(result: TrainingResult) -> None:
     current_mae = get_current_mae(registry.load(CHAMPION), result.test)
 
     with aiplatform.start_run(run_name):
+        # before the gate, rejected candidates too (ADR 2)
+        candidate_uri = registry.store_candidate(result.model, result.metadata, run_name)
         aiplatform.log_params(result.params)
+        aiplatform.log_params({"candidate_uri": candidate_uri})
         aiplatform.log_metrics({f"{name}_test_mae": mae for name, mae in test_mae.items()})
         if current_mae is not None:
             aiplatform.log_metrics({"current_test_mae": current_mae})
@@ -168,7 +176,7 @@ def track_and_register(result: TrainingResult) -> None:
             model_version = register(registry, result, run_name)
         aiplatform.log_params({"model_version": model_version or "none"})
 
-    notify(result, run_name, current_mae, model_version)
+    notify(result, run_name, candidate_uri, current_mae, model_version)
 
 
 def main() -> None:

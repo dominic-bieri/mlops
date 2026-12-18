@@ -16,6 +16,8 @@ A model must be traceable to the exact data it was trained on, BigQuery time tra
 - Only GitHub Actions builds a snapshot, local code may not be committed
 - `features` stays the current version for inference
 - Training reads the newest snapshot and logs its name, so it can be trained again on the same data
+- Snapshots are kept 90 days, age from the name. The newest and those of registered versions stay forever
+- Each training run stores its candidate in the model bucket before the gate, also when rejected
 - Snapshot instead of Parquet on GCS, so no extra bucket or roles and the same SQL
 
 ## Consequences
@@ -23,6 +25,8 @@ A model must be traceable to the exact data it was trained on, BigQuery time tra
 - A changed formula applies to the whole history, no migration
 - Labels of the last 5 days are filled in by a later run
 - About 1 MB per snapshot, not in Terraform
-- After each run, snapshots are deleted unless a model was trained on it. The newest stays. Older features can be built again from the append-only raw tables
+- Input and candidate of every training run, also a rejected one, exist for 90 days
+- Older features can be built again from the append-only raw tables
+- A registered version points to the folder of its candidate
 - `vix_change_5d` on SPY trading days, a VIX on a market holiday is ignored
 - A SPY day without VIX drops this day and the day 5 later

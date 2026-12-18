@@ -26,3 +26,5 @@ FEATURES_TABLE = "features"
 PREDICTIONS_TABLE = "predictions"
 DRIFT_TABLE = "drift"
 SNAPSHOT_PREFIX = "features_"
+# UTC, e.g. features_20261017_141703
+SNAPSHOT_TIME_FORMAT = "%Y%m%d_%H%M%S"
