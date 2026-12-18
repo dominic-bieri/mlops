@@ -65,7 +65,6 @@ jobs:
             docker push "$IMAGE-$target:$GITHUB_SHA"
           done
 
-      # pipelines pull main, the newest image that passed the tests
       - name: Tag pipeline images as main
         run: |
           for target in features training inference; do

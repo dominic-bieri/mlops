@@ -1,12 +1,14 @@
+from datetime import date
+
 import numpy as np
-from fake_data import make_features
+from fake_data import FakeRegistry, make_features
 from sklearn.linear_model import LinearRegression
 
 from sp500_vol.common.baselines import FORECASTS, HAR_COLUMNS, get_baselines, get_forecasts
 from sp500_vol.common.schema import LABEL_COLUMN
-from sp500_vol.inference.batch import get_backfill, get_new_days
+from sp500_vol.inference.batch import get_backfill, get_new_days, get_reference_end
 from sp500_vol.training.model import refit_model
-from sp500_vol.training.train import train_and_evaluate
+from sp500_vol.training.train import train_and_evaluate, train_and_register
 
 
 def test_forecasts_with_saved_baselines_match_training() -> None:
@@ -26,11 +28,29 @@ def test_metadata_has_baselines_and_train_end_of_served_model() -> None:
     features = make_features(2000, seed=1, start="2018-01-01")
     features.loc[features.index[-5:], LABEL_COLUMN] = None
 
-    metadata = train_and_evaluate(features, "features_test").metadata
+    result = train_and_evaluate(features, "features_test")
+    registry = FakeRegistry(features)
+    registry.store_candidate(result.eval_model, result.metadata, "run-1")
 
-    assert set(metadata["har_coef"]) == set(HAR_COLUMNS)
-    assert metadata["train_end"] == str(features["date"].iloc[-6])
-    assert set(metadata["test_mae"]) == {"model", "rv_20d", "har_rv", "vix_scaled"}
+    train_and_register(registry, result, "run-1")
+
+    served = registry.files["run-1"]["metadata.json"]
+    evaluated = registry.files["run-1"]["eval_metadata.json"]
+    assert set(served["har_coef"]) == set(HAR_COLUMNS)
+    assert served["train_end"] == str(features["date"].iloc[-6])
+    assert served["eval_train_end"] == evaluated["train_end"]
+    assert served["har_intercept"] != evaluated["har_intercept"]
+    assert set(served["test_mae"]) == {"model", "rv_20d", "har_rv", "vix_scaled"}
+
+
+def test_drift_reference_ends_with_eval_model_training() -> None:
+    metadata = {"train_end": "2026-12-10", "eval_train_end": "2025-12-01"}
+
+    assert get_reference_end(metadata) == date(2025, 12, 1)
+
+
+def test_drift_reference_of_older_version_ends_with_train_end() -> None:
+    assert get_reference_end({"train_end": "2025-12-01"}) == date(2025, 12, 1)
 
 
 def test_first_run_fills_test_period_as_backfill() -> None:

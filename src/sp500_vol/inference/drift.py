@@ -41,9 +41,9 @@ def get_threshold(reference: pd.Series) -> float:
     return float(np.quantile(values, THRESHOLD_QUANTILE))
 
 
-def get_drift(features: pd.DataFrame, train_end: date) -> pd.DataFrame:
+def get_drift(features: pd.DataFrame, reference_end: date) -> pd.DataFrame:
     df = features.sort_values("date")
-    reference = df[df["date"] <= train_end]
+    reference = df[df["date"] <= reference_end]
     current = df.tail(CURRENT_DAYS)
 
     rows = []

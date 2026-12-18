@@ -19,6 +19,7 @@ SERVING_IMAGE = "us-docker.pkg.dev/cloudrun/container/placeholder:latest"
 MODEL_FILE = "model.txt"
 EVAL_MODEL_FILE = "eval_model.txt"
 METADATA_FILE = "metadata.json"
+EVAL_METADATA_FILE = "eval_metadata.json"
 
 
 @dataclass
@@ -38,7 +39,7 @@ class ModelRegistry:
         # created by Terraform (storage.tf)
         self.bucket = self.client.bucket(f"{project}-models")
 
-    # version is a version id or an alias, the gate loads the eval model (ADR 6)
+    # version is a version id or an alias
     def load(self, version: str, eval_model: bool = False) -> RegisteredModel | None:
         parent = self._get_parent()
         if parent is None:
@@ -64,21 +65,27 @@ class ModelRegistry:
         )
 
     def store_candidate(self, model: lgb.LGBMRegressor, metadata: dict, run_name: str) -> str:
-        self._upload(f"{run_name}/{EVAL_MODEL_FILE}", model.booster_.model_to_string())
-        self._upload(f"{run_name}/{METADATA_FILE}", json.dumps(metadata, indent=2))
-        return self._get_folder(run_name)
+        model_text = model.booster_.model_to_string()
+        metadata_text = json.dumps(metadata, indent=2)
+        self._upload(f"{run_name}/{EVAL_MODEL_FILE}", model_text)
+        self._upload(f"{run_name}/{EVAL_METADATA_FILE}", metadata_text)
+        return f"gs://{self.bucket.name}/{run_name}"
 
     def register(
         self,
         model: lgb.LGBMRegressor,
+        metadata: dict,
         run_name: str,
         description: str,
         labels: dict[str, str],
     ) -> str:
-        self._upload(f"{run_name}/{MODEL_FILE}", model.booster_.model_to_string())
+        model_text = model.booster_.model_to_string()
+        metadata_text = json.dumps(metadata, indent=2)
+        self._upload(f"{run_name}/{MODEL_FILE}", model_text)
+        self._upload(f"{run_name}/{METADATA_FILE}", metadata_text)
         registered = aiplatform.Model.upload(
             display_name=MODEL_NAME,
-            artifact_uri=self._get_folder(run_name),
+            artifact_uri=f"gs://{self.bucket.name}/{run_name}",
             serving_container_image_uri=SERVING_IMAGE,
             parent_model=self._get_parent(),
             version_aliases=[CHAMPION],
@@ -98,9 +105,6 @@ class ModelRegistry:
                 snapshots.add(version.labels["snapshot"])
         return snapshots
 
-    def _get_folder(self, run_name: str) -> str:
-        return f"gs://{self.bucket.name}/{run_name}"
-
     def _upload(self, path: str, text: str) -> None:
         self.bucket.blob(path).upload_from_string(text)
 
@@ -117,7 +121,7 @@ class ModelRegistry:
             try:
                 return self._download(registered, EVAL_MODEL_FILE)
             except NotFound:
-                # v1-v8: model.txt is their eval model (ADR 6)
+                # older versions: model.txt is their eval model (ADR 6)
                 logger.info("version %s has no eval model", registered.version_id)
         return self._download(registered, MODEL_FILE)
 

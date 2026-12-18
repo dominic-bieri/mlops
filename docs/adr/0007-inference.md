@@ -10,10 +10,10 @@ The UI must be public and cost nothing when nobody looks. An Agent Platform endp
 - Batch prediction only, because the forecast needs no input from the request and changes once a day
 - Own workflow `inference-pipeline`, started by the feature pipeline with `workflow_dispatch`. `workflow_run` is not possible, Google only accepts tokens from `push`, `schedule` and `workflow_dispatch`
 - One row in `predictions` per feature day after `train_end` of the champion. A missed run is caught up
-- Days before the first live forecast are marked `backfill`. They are the test period, forecast later, so the chart has history. The live MAE leaves them out
+- Days before the first live forecast are marked `backfill`. They are the test window of the first champion, forecast later, so the chart has history. The live MAE leaves them out
 - Features come from the `features` table, the same values as in training
 - Baselines are fitted at training and saved in `metadata.json` next to the model
-- Drift is the PSI per feature, last 60 days against the training days. Retraining stays monthly (ADR 6)
+- Drift is the PSI per feature, last 60 days against the training days of the eval model (`eval_train_end`). Retraining stays monthly (ADR 6)
 - Warning when the PSI is above the 95th percentile of all 60-day windows in training. A fixed 0.25 warned in 57–100 % of past windows, because volatility comes in regimes. So a calm or crisis phase like in training gives no warning
 - For live errors the API joins `predictions` with the label in `features`, once it is known
 - The API is FastAPI on Cloud Run and serves `predictions` and the registry entry of the model version

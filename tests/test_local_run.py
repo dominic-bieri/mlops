@@ -76,7 +76,7 @@ def test_rejected_candidate_is_stored_and_nothing_registered(
 
     candidate_uri = f"gs://models/{tracker.run_name}"
     text = summary.read_text()
-    assert list(registry.files[tracker.run_name]) == ["eval_model.txt"]
+    assert list(registry.files[tracker.run_name]) == ["eval_model.txt", "eval_metadata.json"]
     assert registry.registered == []
     assert tracker.params["candidate_uri"] == candidate_uri
     assert tracker.params["model_version"] == "none"

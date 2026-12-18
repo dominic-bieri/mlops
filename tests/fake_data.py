@@ -52,19 +52,26 @@ class FakeRegistry:
         metadata = {"train_end": str(train_days["date"].max()), **get_baselines(train_days)}
         created = datetime.now(UTC)
         self.champion = RegisteredModel("3", {"run": "run-1"}, created, metadata, booster)
-        self.files: dict[str, dict[str, str]] = {}
+        self.files: dict[str, dict] = {}
         self.registered: list[str] = []
 
     def load(self, version: str, eval_model: bool = False) -> RegisteredModel | None:
         return self.champion
 
     def store_candidate(self, model: lgb.LGBMRegressor, metadata: dict, run_name: str) -> str:
-        self.files[run_name] = {"eval_model.txt": model.booster_.model_to_string()}
+        model_text = model.booster_.model_to_string()
+        self.files[run_name] = {"eval_model.txt": model_text, "eval_metadata.json": metadata}
         return f"gs://models/{run_name}"
 
     def register(
-        self, model: lgb.LGBMRegressor, run_name: str, description: str, labels: dict
+        self,
+        model: lgb.LGBMRegressor,
+        metadata: dict,
+        run_name: str,
+        description: str,
+        labels: dict,
     ) -> str:
         self.files[run_name]["model.txt"] = model.booster_.model_to_string()
+        self.files[run_name]["metadata.json"] = metadata
         self.registered.append(run_name)
         return "4"

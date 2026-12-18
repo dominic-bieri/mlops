@@ -55,7 +55,11 @@ def model_text(columns: list[str] = FEATURE_COLUMNS, trees: int = 5) -> str:
 
 
 def test_load_returns_version_metadata_and_booster(monkeypatch: pytest.MonkeyPatch) -> None:
-    files = {"model.txt": model_text(), "metadata.json": json.dumps({"a": 1})}
+    files = {
+        "model.txt": model_text(trees=5),
+        "eval_model.txt": model_text(trees=7),
+        "metadata.json": json.dumps({"a": 1}),
+    }
 
     champion = fake_registry(monkeypatch, files).load(CHAMPION)
 
@@ -64,6 +68,7 @@ def test_load_returns_version_metadata_and_booster(monkeypatch: pytest.MonkeyPat
     assert champion.created == CREATED
     assert champion.metadata == {"a": 1}
     assert champion.booster.feature_name() == FEATURE_COLUMNS
+    assert champion.booster.num_trees() == 5
 
 
 def test_load_for_gate_returns_eval_model(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -82,18 +87,6 @@ def test_load_for_gate_without_eval_model_returns_model(monkeypatch: pytest.Monk
     files = {"model.txt": model_text(trees=5), "metadata.json": "{}"}
 
     champion = fake_registry(monkeypatch, files).load(CHAMPION, eval_model=True)
-
-    assert champion.booster.num_trees() == 5
-
-
-def test_load_returns_model_not_eval_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    files = {
-        "model.txt": model_text(trees=5),
-        "eval_model.txt": model_text(trees=7),
-        "metadata.json": "{}",
-    }
-
-    champion = fake_registry(monkeypatch, files).load(CHAMPION)
 
     assert champion.booster.num_trees() == 5
 

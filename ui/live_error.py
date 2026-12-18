@@ -5,7 +5,6 @@ WINDOW = 20
 ERROR_LINES = ["model", "har_rv"]
 
 
-# the first version is not marked
 def get_live_error(predictions: pd.DataFrame) -> pd.DataFrame:
     is_live = ~predictions["backfill"].astype(bool)
     has_label = predictions["actual"].notna()

@@ -25,6 +25,14 @@ def get_backfill(days: pd.Series, predicted: set[date]) -> pd.Series:
     return days < first_live
 
 
+def get_reference_end(metadata: dict) -> date:
+    # older versions: train_end is their eval model's (ADR 7)
+    reference_end = metadata["train_end"]
+    if "eval_train_end" in metadata:
+        reference_end = metadata["eval_train_end"]
+    return date.fromisoformat(reference_end)
+
+
 def make_predictions(new_days: pd.DataFrame, champion: RegisteredModel) -> pd.DataFrame:
     forecasts = get_forecasts(new_days, champion.booster, champion.metadata)
     df = pd.concat([new_days[["date", "vix"]], forecasts], axis=1).reset_index(drop=True)
@@ -36,8 +44,9 @@ def make_predictions(new_days: pd.DataFrame, champion: RegisteredModel) -> pd.Da
     return df
 
 
-def make_drift(features: pd.DataFrame, champion: RegisteredModel, train_end: date) -> pd.DataFrame:
-    df = get_drift(features, train_end)
+def make_drift(features: pd.DataFrame, champion: RegisteredModel) -> pd.DataFrame:
+    reference_end = get_reference_end(champion.metadata)
+    df = get_drift(features, reference_end)
     df["date"] = features["date"].max()
     df["model_version"] = champion.version
     df["computed_at"] = datetime.now(UTC)
@@ -63,7 +72,7 @@ def main() -> None:
 
     predictions = make_predictions(new_days, champion)
     predictions["backfill"] = get_backfill(predictions["date"], predicted)
-    drift = make_drift(features, champion, train_end)
+    drift = make_drift(features, champion)
     logger.info("predictions:\n%s", predictions.to_string())
     logger.info("drift:\n%s", drift.to_string())
 

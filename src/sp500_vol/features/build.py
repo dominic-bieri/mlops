@@ -94,10 +94,12 @@ def get_snapshot_name(built_at: datetime) -> str:
 
 
 def main() -> None:
-    run(BigQueryClient(), datetime.now(UTC))
+    bq = BigQueryClient()
+    now = datetime.now(UTC)
+    update_feature_store(bq, now)
 
 
-def run(bq: BigQueryClient, now: datetime) -> None:
+def update_feature_store(bq: BigQueryClient, now: datetime) -> None:
     sp500 = bq.read_table(SP500_TABLE)
     vix = bq.read_table(VIX_TABLE)
     features = build_features(sp500, vix)
@@ -110,7 +112,8 @@ def run(bq: BigQueryClient, now: datetime) -> None:
     # check before writing, a stale run leaves no snapshot for training
     validate_features(features, now.date())
     newest = features["date"].max()
-    check_freshness(newest, now.astimezone(NEW_YORK).date())
+    today_new_york = now.astimezone(NEW_YORK).date()
+    check_freshness(newest, today_new_york)
 
     bq.replace_all(features, FEATURES_TABLE)
     snapshot = get_snapshot_name(now)

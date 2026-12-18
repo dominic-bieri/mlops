@@ -85,13 +85,13 @@ def test_errors_by_year_has_split_and_day_counts() -> None:
     assert {"model", "har_rv", "n"} <= set(table.columns)
 
 
-def test_stressed_mae_equals_test_mae_when_every_test_day_is_stressed() -> None:
+def test_no_stressed_test_day_gives_empty_stressed_mae() -> None:
     features = make_features(2000, seed=1, start="2018-01-01")
-    features["vix"] = 25.0
+    features["vix"] = 15.0
 
     result = train_and_evaluate(features, "features_test")
 
-    assert result.metadata["stressed_mae"] == result.metadata["test_mae"]
+    assert result.metadata["stressed_mae"] == {}
 
 
 def test_calm_test_days_do_not_change_stressed_mae() -> None:

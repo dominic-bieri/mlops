@@ -7,8 +7,6 @@ from sp500_vol.common.schema import SNAPSHOT_PREFIX, SNAPSHOT_TIME_FORMAT
 
 logger = logging.getLogger(__name__)
 
-MAX_SNAPSHOT_AGE_DAYS = 90
-
 
 def get_snapshot_date(name: str) -> date:
     timestamp = name.removeprefix(SNAPSHOT_PREFIX)
@@ -25,7 +23,7 @@ def get_snapshots_to_delete(snapshots: list[str], used: set[str], today: date) -
         if name == newest or name in used:
             continue
         age = today - get_snapshot_date(name)
-        if age.days > MAX_SNAPSHOT_AGE_DAYS:
+        if age.days > 90:
             to_delete.append(name)
     return to_delete
 

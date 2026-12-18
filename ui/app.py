@@ -126,7 +126,7 @@ live = rows[is_live & (rows["model_version"] == model["model_version"])]
 mae = pd.DataFrame(
     [model["test_mae"], model["live_mae"]],
     index=[
-        "Test (eval model, 12 months held out)",
+        "Test (eval model, 12-month test window)",
         f"Live ({model['live_days']} of {len(live)} forecasts evaluated)",
     ],
 )

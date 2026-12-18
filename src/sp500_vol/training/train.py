@@ -33,6 +33,8 @@ class TrainingResult:
 
 
 def format_mae(mae: dict) -> str:
+    if not mae:
+        return "none"
     parts = []
     for name, value in mae.items():
         parts.append(f"{name} {value:.4f}")
@@ -56,32 +58,28 @@ def get_errors_by_year(
     return table.reset_index()
 
 
-def get_current_mae(current: RegisteredModel | None, test: pd.DataFrame) -> float | None:
-    if current is None:
-        logger.info("no current model, only HAR-RV counts")
+def get_champion_mae(champion: RegisteredModel | None, test: pd.DataFrame) -> float | None:
+    if champion is None:
+        logger.info("no champion, only HAR-RV counts")
         return None
-    age = datetime.now(UTC) - current.created
+    age = datetime.now(UTC) - champion.created
     if age > MAX_MODEL_AGE:
-        logger.info("current model is %d days old, only HAR-RV counts", age.days)
+        logger.info("champion is %d days old, only HAR-RV counts", age.days)
         return None
-    prediction = current.booster.predict(test[FEATURE_COLUMNS])
+    prediction = champion.booster.predict(test[FEATURE_COLUMNS])
     return mean_absolute_error(test[LABEL_COLUMN], prediction)
 
 
-# empty list = register (ADR 6)
 def get_failed_conditions(
-    test_mae: float,
-    har_mae: float,
-    stressed_mae: float,
-    stressed_har_mae: float,
-    current_mae: float | None,
+    test_mae: dict, stressed_mae: dict, champion_mae: float | None
 ) -> list[str]:
     failed = []
-    if test_mae >= har_mae:
+    if test_mae["model"] >= test_mae["har_rv"]:
         failed.append("test MAE not below HAR-RV")
-    if stressed_mae > stressed_har_mae:
+    # empty = no stressed test day, nothing to check
+    if stressed_mae and stressed_mae["model"] > stressed_mae["har_rv"]:
         failed.append("stressed MAE above HAR-RV")
-    if current_mae is not None and test_mae > current_mae * 1.02:
+    if champion_mae is not None and test_mae["model"] > champion_mae * 1.02:
         failed.append("test MAE more than 2 % above champion")
     return failed
 
@@ -121,22 +119,26 @@ def train_and_evaluate(features: pd.DataFrame, snapshot: str) -> TrainingResult:
         "num_leaves": eval_model.num_leaves,
         "min_child_samples": eval_model.min_child_samples,
     }
-    # served model, test_mae from the eval model (ADR 6)
-    train_end = str(labelled["date"].max())
-    baselines = get_baselines(labelled)
     stressed_errors = errors[test["vix"] > VIX_STRESSED]
+    stressed_mae = {}
+    if not stressed_errors.empty:
+        stressed_mae = stressed_errors.mean().to_dict()
+    test_mae = errors.mean().to_dict()
+    train_end = train_val["date"].max()
     metadata = {
-        "train_end": train_end,
-        "test_mae": errors.mean().to_dict(),
-        "stressed_mae": stressed_errors.mean().to_dict(),
-        **baselines,
+        "train_end": str(train_end),
+        "test_mae": test_mae,
+        "stressed_mae": stressed_mae,
+        **eval_baselines,
     }
-    logger.info("test mae: %s", format_mae(metadata["test_mae"]))
-    logger.info("stressed mae: %s", format_mae(metadata["stressed_mae"]))
+    test_text = format_mae(test_mae)
+    stressed_text = format_mae(stressed_mae)
+    logger.info("test mae: %s", test_text)
+    logger.info("stressed mae: %s", stressed_text)
     return TrainingResult(eval_model, labelled, params, test, metadata, errors_by_year)
 
 
-def register(registry: ModelRegistry, result: TrainingResult, run_name: str) -> str:
+def train_and_register(registry: ModelRegistry, result: TrainingResult, run_name: str) -> str:
     params = result.params
     test_mae = result.metadata["test_mae"]["model"]
     har_mae = result.metadata["test_mae"]["har_rv"]
@@ -149,28 +151,35 @@ def register(registry: ModelRegistry, result: TrainingResult, run_name: str) -> 
         "git_commit": params["git_commit"],
         "snapshot": params["snapshot"],
     }
-    # only after the gate (ADR 6)
+    # only after the gate, test_mae stays from the eval model (ADR 6)
     served_model = refit_model(result.labelled, params["trees"])
-    return registry.register(served_model, run_name, description, labels)
+    newest_label_day = result.labelled["date"].max()
+    served_baselines = get_baselines(result.labelled)
+    metadata = result.metadata.copy()
+    # drift reference (ADR 7)
+    metadata["eval_train_end"] = result.metadata["train_end"]
+    metadata["train_end"] = str(newest_label_day)
+    metadata.update(served_baselines)
+    return registry.register(served_model, metadata, run_name, description, labels)
 
 
 def notify(
     result: TrainingResult,
     run_name: str,
     candidate_uri: str,
-    current_mae: float | None,
+    champion_mae: float | None,
     failed: list[str],
     model_version: str | None,
 ) -> None:
     test_mae = format_mae(result.metadata["test_mae"])
     stressed_mae = format_mae(result.metadata["stressed_mae"])
-    current_text = "none" if current_mae is None else f"{current_mae:.4f}"
+    champion_text = "none" if champion_mae is None else f"{champion_mae:.4f}"
     gate_text = "Gate: all conditions passed"
     if failed:
         gate_text = "Gate failed: " + ", ".join(failed)
     details = [
         gate_text,
-        f"Test MAE: {test_mae}, champion {current_text}",
+        f"Test MAE: {test_mae}, champion {champion_text}",
         f"Stressed MAE (VIX above {VIX_STRESSED}): {stressed_mae}",
         f"Run: {run_name}",
         f"Candidate: {candidate_uri}",
@@ -196,32 +205,31 @@ def track_and_register(result: TrainingResult) -> None:
     test_mae = result.metadata["test_mae"]
     stressed_mae = result.metadata["stressed_mae"]
 
-    current = registry.load(CHAMPION, eval_model=True)
-    current_mae = get_current_mae(current, result.test)
+    champion = registry.load(CHAMPION, eval_model=True)
+    champion_mae = get_champion_mae(champion, result.test)
 
     with aiplatform.start_run(run_name):
         # before the gate, rejected candidates too (ADR 2)
         candidate_uri = registry.store_candidate(result.eval_model, result.metadata, run_name)
         aiplatform.log_params(result.params)
         aiplatform.log_params({"candidate_uri": candidate_uri})
-        aiplatform.log_metrics({f"{name}_test_mae": mae for name, mae in test_mae.items()})
-        aiplatform.log_metrics({f"{name}_stressed_mae": mae for name, mae in stressed_mae.items()})
-        if current_mae is not None:
-            aiplatform.log_metrics({"current_test_mae": current_mae})
+        metrics = {}
+        for name, mae in test_mae.items():
+            metrics[f"{name}_test_mae"] = mae
+        for name, mae in stressed_mae.items():
+            metrics[f"{name}_stressed_mae"] = mae
+        # key kept for older runs
+        if champion_mae is not None:
+            metrics["current_test_mae"] = champion_mae
+        aiplatform.log_metrics(metrics)
 
-        failed = get_failed_conditions(
-            test_mae["model"],
-            test_mae["har_rv"],
-            stressed_mae["model"],
-            stressed_mae["har_rv"],
-            current_mae,
-        )
+        failed = get_failed_conditions(test_mae, stressed_mae, champion_mae)
         model_version: str | None = None
         if not failed:
-            model_version = register(registry, result, run_name)
+            model_version = train_and_register(registry, result, run_name)
         aiplatform.log_params({"model_version": model_version or "none"})
 
-    notify(result, run_name, candidate_uri, current_mae, failed, model_version)
+    notify(result, run_name, candidate_uri, champion_mae, failed, model_version)
 
 
 def main() -> None:

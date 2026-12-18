@@ -5,14 +5,14 @@ from live_error import get_live_error
 
 def make_predictions(versions: list[str]) -> pd.DataFrame:
     dates = pd.bdate_range("2026-10-01", periods=30).strftime("%Y-%m-%d")
-    actual = 20.0
+    realised = 20.0
     model_error = [100.0] * 3 + list(range(25)) + [0.0] * 2
     return pd.DataFrame(
         {
             "date": dates,
-            "model": [actual + error for error in model_error],
-            "har_rv": [actual + 100.0] * 3 + [actual + 2.0] * 27,
-            "actual": [actual] * 28 + [np.nan] * 2,
+            "model": [realised + error for error in model_error],
+            "har_rv": [realised + 100.0] * 3 + [realised + 2.0] * 27,
+            "actual": [realised] * 28 + [np.nan] * 2,
             "backfill": [True] * 3 + [False] * 27,
             "model_version": ["7"] * 3 + versions + ["9"] * 2,
         }
