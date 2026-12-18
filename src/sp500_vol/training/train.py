@@ -1,25 +1,28 @@
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
 from google.cloud import aiplatform
-from sklearn.metrics import mean_absolute_error
 
 from sp500_vol.common.baselines import get_baselines, get_forecasts
 from sp500_vol.common.bigquery import BigQueryClient
 from sp500_vol.common.config import get_git_commit, get_image, is_github_actions
 from sp500_vol.common.log import github_summary, github_table, setup_logging
-from sp500_vol.common.registry import CHAMPION, MODEL_NAME, ModelRegistry, RegisteredModel
+from sp500_vol.common.registry import CHAMPION, MODEL_NAME, ModelRegistry
 from sp500_vol.common.schema import FEATURE_COLUMNS, LABEL_COLUMN, SNAPSHOT_PREFIX
+from sp500_vol.training.gate import (
+    VIX_STRESSED,
+    GateDecision,
+    check_gate,
+    get_test_mae,
+    is_stressed,
+)
 from sp500_vol.training.model import fit_model, refit_model, split
 
 logger = logging.getLogger(__name__)
-
-MAX_MODEL_AGE = timedelta(days=180)
-VIX_STRESSED = 20
 
 
 @dataclass
@@ -49,37 +52,11 @@ def get_errors_by_year(errors: pd.DataFrame, df: pd.DataFrame, split_name: str) 
     errors = errors.copy()
     errors["split"] = split_name
     errors["year"] = pd.to_datetime(df["date"]).dt.year
-    errors["days"] = np.where(df["vix"] > VIX_STRESSED, "stressed", "calm")
+    errors["days"] = np.where(is_stressed(df), "stressed", "calm")
     groups = errors.groupby(["split", "year", "days"])
     table = groups.mean().round(2)
     table["n"] = groups.size()
     return table.reset_index()
-
-
-def get_champion_mae(champion: RegisteredModel | None, test: pd.DataFrame) -> float | None:
-    if champion is None:
-        logger.info("no champion, only HAR-RV counts")
-        return None
-    age = datetime.now(UTC) - champion.created
-    if age > MAX_MODEL_AGE:
-        logger.info("champion is %d days old, only HAR-RV counts", age.days)
-        return None
-    prediction = champion.booster.predict(test[FEATURE_COLUMNS])
-    return mean_absolute_error(test[LABEL_COLUMN], prediction)
-
-
-def get_failed_conditions(
-    test_mae: dict, stressed_mae: dict, champion_mae: float | None
-) -> list[str]:
-    failed = []
-    if test_mae["model"] >= test_mae["har_rv"]:
-        failed.append("test MAE not below HAR-RV")
-    # empty = no stressed test day, nothing to check
-    if stressed_mae and stressed_mae["model"] > stressed_mae["har_rv"]:
-        failed.append("stressed MAE above HAR-RV")
-    if champion_mae is not None and test_mae["model"] > champion_mae * 1.02:
-        failed.append("test MAE more than 2 % above champion")
-    return failed
 
 
 def get_windows(train: pd.DataFrame, val: pd.DataFrame, test: pd.DataFrame) -> dict:
@@ -118,11 +95,7 @@ def train_and_evaluate(features: pd.DataFrame, snapshot: str) -> TrainingResult:
         "num_leaves": eval_model.num_leaves,
         "min_child_samples": eval_model.min_child_samples,
     }
-    stressed_errors = test_errors[test["vix"] > VIX_STRESSED]
-    stressed_mae = {}
-    if not stressed_errors.empty:
-        stressed_mae = stressed_errors.mean().to_dict()
-    test_mae = test_errors.mean().to_dict()
+    test_mae, stressed_mae = get_test_mae(test, test_errors)
     train_end = train_val["date"].max()
     metadata = {
         "train_end": str(train_end),
@@ -166,16 +139,16 @@ def notify(
     result: TrainingResult,
     run_name: str,
     candidate_uri: str,
-    champion_mae: float | None,
-    failed: list[str],
+    decision: GateDecision,
     model_version: str | None,
 ) -> None:
     test_mae = format_mae(result.metadata["test_mae"])
     stressed_mae = format_mae(result.metadata["stressed_mae"])
+    champion_mae = decision.champion_mae
     champion_text = "none" if champion_mae is None else f"{champion_mae:.4f}"
     gate_text = "Gate: all conditions passed"
-    if failed:
-        gate_text = "Gate failed: " + ", ".join(failed)
+    if decision.failed:
+        gate_text = "Gate failed: " + ", ".join(decision.failed)
     details = [
         gate_text,
         f"Test MAE: {test_mae}, champion {champion_text}",
@@ -205,7 +178,7 @@ def track_and_register(result: TrainingResult) -> None:
     stressed_mae = result.metadata["stressed_mae"]
 
     champion = registry.load(CHAMPION, eval_model=True)
-    champion_mae = get_champion_mae(champion, result.test)
+    decision = check_gate(test_mae, stressed_mae, champion, result.test, datetime.now(UTC))
 
     with aiplatform.start_run(run_name):
         # before the gate, rejected candidates too (ADR 2)
@@ -218,17 +191,16 @@ def track_and_register(result: TrainingResult) -> None:
         for name, mae in stressed_mae.items():
             metrics[f"{name}_stressed_mae"] = mae
         # key kept for older runs
-        if champion_mae is not None:
-            metrics["current_test_mae"] = champion_mae
+        if decision.champion_mae is not None:
+            metrics["current_test_mae"] = decision.champion_mae
         aiplatform.log_metrics(metrics)
 
-        failed = get_failed_conditions(test_mae, stressed_mae, champion_mae)
         model_version: str | None = None
-        if not failed:
+        if not decision.failed:
             model_version = refit_and_register(registry, result, run_name)
         aiplatform.log_params({"model_version": model_version or "none"})
 
-    notify(result, run_name, candidate_uri, champion_mae, failed, model_version)
+    notify(result, run_name, candidate_uri, decision, model_version)
 
 
 def main() -> None:
