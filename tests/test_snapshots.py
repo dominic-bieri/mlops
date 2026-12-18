@@ -35,6 +35,12 @@ def test_newest_snapshot_is_kept_at_any_age() -> None:
     assert get_snapshots_to_delete(snapshots, set(), TODAY) == ["features_20250101_150000"]
 
 
+def test_snapshot_without_time_in_its_name_is_kept() -> None:
+    snapshots = ["features_20261201", "features_20260918_150000", NEWEST]
+
+    assert get_snapshots_to_delete(snapshots, set(), TODAY) == ["features_20260918_150000"]
+
+
 def test_no_snapshots_nothing_to_delete() -> None:
     assert get_snapshots_to_delete([], set(), TODAY) == []
 

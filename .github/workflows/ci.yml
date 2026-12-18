@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# runs of a branch one after another, so the main tag ends on the newest commit
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test:
     runs-on: ubuntu-latest

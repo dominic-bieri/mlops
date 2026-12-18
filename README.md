@@ -20,7 +20,7 @@ Live: [UI](https://sp500-vol-ui-udjtjgs5dq-oa.a.run.app) · [API](https://sp500-
 ![System design](docs/media/System_Design.svg)
 
 - The feature pipeline runs every day. It loads SPY and VIX into BigQuery and builds the `features` table and a snapshot ([`features/`](src/sp500_vol/features/), [ADR 1](docs/adr/0001-raw-data.md), [ADR 2](docs/adr/0002-feature-store.md))
-- The training pipeline runs once a month. It trains LightGBM on the newest snapshot and registers it if it beats HAR-RV ([`training/`](src/sp500_vol/training/), [ADR 6](docs/adr/0006-training-and-retraining.md))
+- The training pipeline runs once a month. It trains LightGBM on the newest snapshot and registers it if it passes the gate: below HAR-RV on all and on stressed test days, at most 2 % above the champion ([`training/`](src/sp500_vol/training/), [ADR 6](docs/adr/0006-training-and-retraining.md))
 - The inference pipeline runs after each feature run. It forecasts the new days with `sp500-vol@champion` and checks drift ([`inference/`](src/sp500_vol/inference/), [ADR 7](docs/adr/0007-inference.md))
 - API and UI on Cloud Run, the API serves the stored forecasts ([`ui/app.py`](ui/app.py))
 

@@ -49,6 +49,11 @@ class FakeTracker:
         self.metrics.update(metrics)
 
 
+class BrokenChampionRegistry(FakeRegistry):
+    def load(self, version: str, eval_model: bool = False) -> None:
+        raise RuntimeError("2 models named sp500-vol, keep one")
+
+
 def run_training_with_model_mae(
     monkeypatch: pytest.MonkeyPatch, summary: Path, model_mae: float
 ) -> tuple[FakeRegistry, FakeTracker]:
@@ -82,6 +87,18 @@ def test_rejected_candidate_is_stored_and_nothing_registered(
     assert f"Candidate: {candidate_uri}" in text
     assert "Gate failed: test MAE not below HAR-RV, stressed MAE above HAR-RV" in text
     assert "Stressed MAE (VIX above 20): model 99.0000" in text
+
+
+def test_candidate_is_stored_when_the_champion_fails_to_load(tmp_path: Path) -> None:
+    features = make_features(2000, seed=1, start="2018-01-01")
+    result = train.train_and_evaluate(features, "features_test")
+    registry = BrokenChampionRegistry(features)
+    tracker = FakeTracker()
+
+    with pytest.raises(RuntimeError):
+        train.track_and_register(result, registry, tracker)
+
+    assert list(registry.files[tracker.run_name]) == ["eval_model.txt", "eval_metadata.json"]
 
 
 def test_passing_candidate_is_stored_and_registered(

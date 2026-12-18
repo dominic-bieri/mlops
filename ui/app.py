@@ -133,8 +133,11 @@ forecasts = [name for name in LINES if name != "actual"]
 st.caption("Mean absolute error (MAE) in percentage points, lower is better.")
 st.table(mae[forecasts].rename(columns=label).style.format("{:.2f}", na_rep="–"))
 
+live_since = model["live_since"]
+if live_since is None:
+    live_since = "the next feature run"
 st.caption(
     "Annualized volatility of SPY in percent, forecast for the next 5 trading days, the actual "
-    f"value is known 5 trading days later. Live since {model['live_since']}, "
+    f"value is known 5 trading days later. Live since {live_since}, "
     "before: test period, forecast later. Not a trading signal."
 )

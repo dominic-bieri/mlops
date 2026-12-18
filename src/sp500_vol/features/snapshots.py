@@ -26,7 +26,13 @@ def get_snapshots_to_delete(snapshots: list[str], used: set[str], today: date) -
     for name in sorted(snapshots):
         if name == newest or name in used:
             continue
-        age = today - get_snapshot_date(name)
+        # e.g. made by hand
+        try:
+            day = get_snapshot_date(name)
+        except ValueError:
+            logger.info("snapshot %s has no time in its name, kept", name)
+            continue
+        age = today - day
         if age.days > 90:
             to_delete.append(name)
     return to_delete

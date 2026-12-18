@@ -188,14 +188,14 @@ def track_and_register(result: TrainingResult, registry: ModelRegistry, tracker:
     test_mae = result.metadata["test_mae"]
     stressed_mae = result.metadata["stressed_mae"]
 
-    champion = registry.load(CHAMPION, eval_model=True)
-    decision = check_gate(test_mae, stressed_mae, champion, result.test, now)
-
     with tracker.start_run(run_name):
-        # before the gate, rejected candidates too (ADR 2)
+        # before the gate and the champion, rejected candidates too (ADR 2)
         candidate_uri = registry.store_candidate(result.eval_model, result.metadata, run_name)
         tracker.log_params(result.params)
         tracker.log_params({"candidate_uri": candidate_uri})
+
+        champion = registry.load(CHAMPION, eval_model=True)
+        decision = check_gate(test_mae, stressed_mae, champion, result.test, now)
         metrics = {}
         for name, mae in test_mae.items():
             metrics[f"{name}_test_mae"] = mae
