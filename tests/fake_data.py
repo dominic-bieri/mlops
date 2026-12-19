@@ -49,7 +49,12 @@ class FakeRegistry:
     def __init__(self, features: pd.DataFrame) -> None:
         train_days = features.iloc[:400]
         booster = refit_model(train_days, trees=30).booster_
-        metadata = {"train_end": str(train_days["date"].max()), **get_baselines(train_days)}
+        train_end = str(train_days["date"].max())
+        metadata = {
+            "train_end": train_end,
+            "eval_train_end": train_end,
+            **get_baselines(train_days),
+        }
         created = datetime.now(UTC)
         self.champion = RegisteredModel("3", {"run": "run-1"}, created, metadata, booster)
         self.files: dict[str, dict] = {}

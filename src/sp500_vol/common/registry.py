@@ -64,14 +64,11 @@ class RegisteredModel:
 
     @property
     def drift_reference_end(self) -> date:
-        # older versions: train_end is their eval model's
-        if "eval_train_end" not in self.metadata:
-            return self.train_end
         return date.fromisoformat(self.metadata["eval_train_end"])
 
     @property
     def data_end(self) -> date:
-        # older versions: train_end
+        # version 9 and older: train_end
         if "data_end" not in self.metadata:
             return self.train_end
         return date.fromisoformat(self.metadata["data_end"])
@@ -180,11 +177,7 @@ class ModelRegistry:
 
     def _download_model(self, registered: aiplatform.Model, eval_model: bool) -> str:
         if eval_model:
-            try:
-                return self._download(registered, EVAL_MODEL_FILE)
-            except NotFound:
-                # older versions: model.txt is their eval model (ADR 6)
-                logger.info("version %s has no eval model", registered.version_id)
+            return self._download(registered, EVAL_MODEL_FILE)
         return self._download(registered, MODEL_FILE)
 
     def _download(self, registered: aiplatform.Model, file: str) -> str:

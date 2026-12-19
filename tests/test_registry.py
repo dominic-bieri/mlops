@@ -117,15 +117,12 @@ def test_served_version_moves_train_end_and_keeps_eval_scores() -> None:
     assert (served.run, served.git_commit, served.snapshot) == ("run-1", "abc", "features_1")
 
 
-def test_older_version_ends_drift_reference_and_data_at_train_end(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    files = {"model.txt": model_text(), "metadata.json": json.dumps({"train_end": "2025-12-01"})}
+def test_version_9_ends_data_at_train_end() -> None:
+    metadata = {"train_end": "2026-12-10", "eval_train_end": "2025-12-01"}
 
-    champion = fake_registry(monkeypatch, files).load(CHAMPION)
+    champion = RegisteredModel("9", {}, CREATED, metadata, None)
 
-    assert champion.drift_reference_end == date(2025, 12, 1)
-    assert champion.data_end == date(2025, 12, 1)
+    assert champion.data_end == date(2026, 12, 10)
 
 
 def test_load_for_gate_returns_eval_model(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -140,12 +137,10 @@ def test_load_for_gate_returns_eval_model(monkeypatch: pytest.MonkeyPatch) -> No
     assert champion.booster.num_trees() == 7
 
 
-def test_load_for_gate_without_eval_model_returns_model(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_load_for_gate_without_eval_model(monkeypatch: pytest.MonkeyPatch) -> None:
     files = {"model.txt": model_text(trees=5), "metadata.json": "{}"}
 
-    champion = fake_registry(monkeypatch, files).load(CHAMPION, eval_model=True)
-
-    assert champion.booster.num_trees() == 5
+    assert fake_registry(monkeypatch, files).load(CHAMPION, eval_model=True) is None
 
 
 def test_no_model(monkeypatch: pytest.MonkeyPatch) -> None:

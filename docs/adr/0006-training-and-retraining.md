@@ -20,7 +20,6 @@ Fixed dates (train until 2020, test from 2024) don't work with monthly retrainin
 - After the gate, the served model is trained with the same number of trees on all labelled days, HAR-RV and VIX factor too. `train_end` is its newest label day
 - Each candidate stores `eval_model.txt` (used by the gate) and `eval_metadata.json`
 - A registered version adds `model.txt` and `metadata.json` (served, used by inference)
-- Older versions have only `model.txt`, which is their eval model
 - The champion only counts if it is younger than 6 months, so an old model can't block new ones forever
 - Saved as LightGBM text file, so it loads with any LightGBM version
 - Each run is logged in Agent Platform Experiments, not MLflow or W&B. Same Google Cloud project as data and Model Registry, no own server, no extra login
@@ -37,4 +36,4 @@ Fixed dates (train until 2020, test from 2024) don't work with monthly retrainin
 - A model that beats HAR-RV only on calm days is rejected. Stressed days matter most
 - The served model contains the newest labelled days, but has no test score of its own. Its score is the live error
 - If the features change or the champion is too old, only HAR-RV counts
-- For a rollback, move the alias `champion` back to an older version
+- For a rollback, move the alias `champion` back to an older version, version 9 or newer
