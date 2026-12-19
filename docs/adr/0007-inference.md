@@ -18,7 +18,7 @@ The UI must be public and cost nothing when nobody looks. An Agent Platform endp
 - For live errors the API joins `predictions` with the label in `features`, once it is known
 - The API is FastAPI on Cloud Run and serves `predictions`, the registry entry of the model version and all training runs from Experiments
 - The UI is Streamlit as a second Cloud Run service and only calls the API
-- `/live-error` serves the MAE of all known live forecasts so far, across versions, the UI only draws it
+- `/live-error` serves the absolute error of each known live forecast, model and HAR-RV, the UI only draws it
 - Both scale from 0 to 1 instance
 - Deploy on every push to `main`. New revision without traffic, smoke test, then all traffic
 - The smoke test checks the commit and a forecast, not the champion version. The API shows the version of the newest forecast, it changes with the next feature run

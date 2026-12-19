@@ -99,9 +99,7 @@ def test_stale(newest: date, today: date, expected: bool) -> None:
     assert api.is_stale(newest, today) == expected
 
 
-def live_error_client(
-    monkeypatch: pytest.MonkeyPatch, versions: list[str], days: int = 30
-) -> TestClient:
+def live_error_client(monkeypatch: pytest.MonkeyPatch, days: int = 30) -> TestClient:
     dates = pd.bdate_range("2026-10-01", periods=30).date
     realised = 20.0
     model_error = [100.0] * 3 + list(range(25)) + [0.0] * 2
@@ -112,42 +110,30 @@ def live_error_client(
             "har_rv": [realised + 100.0] * 3 + [realised + 2.0] * 27,
             "actual": [realised] * 28 + [np.nan] * 2,
             "backfill": [True] * 3 + [False] * 27,
-            "model_version": ["7"] * 3 + versions + ["9"] * 2,
         }
     )
     monkeypatch.setattr(api, "read_predictions", lambda: predictions.head(days))
     return TestClient(api.app)
 
 
-def test_live_error_is_the_mean_of_all_known_live_forecasts_so_far(
+def test_live_error_is_the_absolute_error_of_each_known_live_forecast(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    client = live_error_client(monkeypatch, ["8"] * 12 + ["9"] * 13)
+    client = live_error_client(monkeypatch)
 
     rows = client.get("/live-error").json()
 
     assert len(rows) == 25
     assert rows[0]["date"] == "2026-10-06"
     model = [row["model"] for row in rows]
-    assert model[:4] == [0.0, 0.5, 1.0, 1.5]
-    assert model[-1] == 12.0
+    assert model == [float(error) for error in range(25)]
     assert [row["har_rv"] for row in rows] == [2.0] * 25
-
-
-def test_live_error_marks_version_changes(monkeypatch: pytest.MonkeyPatch) -> None:
-    client = live_error_client(monkeypatch, ["8"] * 21 + ["9"] * 4)
-
-    rows = client.get("/live-error").json()
-
-    new_version = [row["new_version"] for row in rows]
-    assert new_version == [False] * 21 + [True] + [False] * 3
-    assert rows[21]["model_version"] == "9"
 
 
 def test_live_error_is_empty_without_known_live_forecasts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    client = live_error_client(monkeypatch, ["8"] * 25, days=3)
+    client = live_error_client(monkeypatch, days=3)
 
     assert client.get("/live-error").json() == []
 

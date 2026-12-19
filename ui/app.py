@@ -1,6 +1,5 @@
 import os
 
-import altair as alt
 import pandas as pd
 import requests
 import streamlit as st
@@ -62,39 +61,13 @@ with st.spinner("Loading. The service may need a few seconds to start."):
             "predicted_at",
         ],
     )
-    error = pd.DataFrame(
-        get("/live-error"), columns=["date", "model_version", "new_version", *ERROR_LINES]
-    )
+    error = pd.DataFrame(get("/live-error"), columns=["date", *ERROR_LINES])
     runs = pd.DataFrame(get("/runs"), columns=list(RUN_LABELS))
     forecast = rows.iloc[-1]
 
 
 def label(name: str) -> str:
     return LINES[name][0]
-
-
-def make_live_error_chart(error: pd.DataFrame) -> alt.LayerChart:
-    curves = error.melt(id_vars="date", value_vars=ERROR_LINES, var_name="line", value_name="mae")
-    curves["line"] = curves["line"].map(label)
-    labels = []
-    colors = []
-    for name in ERROR_LINES:
-        labels.append(label(name))
-        colors.append(LINES[name][1])
-    scale = alt.Scale(domain=labels, range=colors)
-    x = alt.X("date:T", title=None)
-    y = alt.Y("mae:Q", title="MAE (pp)")
-    color = alt.Color("line:N", scale=scale, title=None)
-    mae_lines = alt.Chart(curves).mark_line()
-    mae_lines = mae_lines.encode(x=x, y=y, color=color)
-
-    changes = error[error["new_version"]].copy()
-    changes["text"] = "v" + changes["model_version"]
-    rules = alt.Chart(changes).mark_rule(strokeDash=[4, 4], color="gray")
-    rules = rules.encode(x="date:T")
-    versions = alt.Chart(changes).mark_text(align="left", dx=4, dy=8, color="gray")
-    versions = versions.encode(x="date:T", y=alt.value(0), text="text:N")
-    return mae_lines + rules + versions
 
 
 if model["stale"]:
@@ -136,15 +109,16 @@ if model["live_since"] is not None:
 st.caption(history_text)
 
 st.subheader("Live error")
-st.caption(
-    "Mean absolute error of all live forecasts so far, once the realised volatility is known. "
-    "The dashed line marks a new model version."
-)
+st.caption("Absolute error of each live forecast, once the realised volatility is known.")
 if error.empty:
     st.info("The curve starts when the realised volatility of the first live forecast is known.")
 else:
-    live_error_chart = make_live_error_chart(error)
-    st.altair_chart(live_error_chart, width="stretch")
+    error_chart = error.set_index(pd.to_datetime(error["date"]))
+    st.line_chart(
+        error_chart[ERROR_LINES].rename(columns=label),
+        y_label="Absolute error (pp)",
+        color=[LINES[line][1] for line in ERROR_LINES],
+    )
 
 st.subheader("Model and baselines")
 st.caption("Mean absolute error in percentage points. Lower is better.")

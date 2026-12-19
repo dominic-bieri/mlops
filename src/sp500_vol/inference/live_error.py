@@ -5,7 +5,7 @@ import pandas as pd
 
 from sp500_vol.common.baselines import FORECASTS
 
-CURVE_LINES = ["model", "har_rv"]
+ERROR_LINES = ["model", "har_rv"]
 
 
 @dataclass
@@ -44,15 +44,11 @@ def get_live_stats(predictions: pd.DataFrame, version: str) -> LiveStats:
     return LiveStats(len(of_version), len(evaluated), mae, since)
 
 
-def get_live_error_curve(predictions: pd.DataFrame) -> pd.DataFrame:
+def get_live_errors(predictions: pd.DataFrame) -> pd.DataFrame:
     live = get_live(predictions)
     evaluated = live[live["actual"].notna()]
-    version = evaluated["model_version"]
-    previous = version.shift()
-    curve = pd.DataFrame({"date": evaluated["date"], "model_version": version})
-    curve["new_version"] = previous.notna() & (version != previous)
-    # mean of all known live forecasts up to each day
-    for name in CURVE_LINES:
-        absolute = (evaluated[name] - evaluated["actual"]).abs()
-        curve[name] = absolute.expanding().mean()
-    return curve.reset_index(drop=True)
+    errors = pd.DataFrame({"date": evaluated["date"]})
+    # absolute error of each forecast, no mean
+    for name in ERROR_LINES:
+        errors[name] = (evaluated[name] - evaluated["actual"]).abs()
+    return errors.reset_index(drop=True)

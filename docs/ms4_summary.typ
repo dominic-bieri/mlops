@@ -46,7 +46,7 @@ More details are in the ADRs in #link(repo + "/tree/main/docs/adr")[`docs/adr`].
   CI tags an image as `main` only after the tests pass. The three pipelines pull `main` and log its digest in the job summary and in the run parameters. CI runs one push after the other, so `main` can't jump back to an older commit. \
   Files: #file(".github/workflows/ci.yml"), #file(".github/workflows/training-pipeline.yml")
 - *E2: Live error of the served forecasts* - Changed (#commit("654e433"), #commit("87356c4")) \
-  `/live-error` gives the MAE of the model and HAR-RV over all live forecasts so far, across versions. First I used the last 20 forecasts, but neighbouring labels share 4 of their 5 days, so 20 forecasts are only about 4 independent errors and the curve jumped. `/model` gives the live MAE of the current version. Backfill forecasts are left out. The rule is in one module, the UI only draws it. \
+  `/live-error` gives the absolute error of each live forecast of the model and HAR-RV, once the label is known. The UI draws both over time. First I drew a rolling and then a running MAE, but a mean across versions hides the new version and two different live MAEs were confusing. `/model` gives the one live MAE, of the current version. Backfill forecasts are left out. The rule is in one module, the UI only draws it. \
   Files: #file("src/sp500_vol/inference/live_error.py"), #file("tests/test_api.py"), #file("ui/app.py")
 - *B2: Snapshot before the freshness check* - Changed (#commit("a59f9ba")) \
   The feature run checks rows and freshness first. A stale run writes no table and no snapshot, so training can't read it. \
