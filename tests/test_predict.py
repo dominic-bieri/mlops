@@ -96,6 +96,17 @@ def test_older_version_fills_test_period_before_first_live_forecast() -> None:
     assert backfill == [True] * 5 + [False] * 4
 
 
+def test_champion_trained_on_the_newest_day_has_nothing_new() -> None:
+    features = make_features(30, seed=1)
+    newest = features["date"].iloc[-1]
+    champion = make_champion(features["date"].iloc[19], newest)
+
+    new_days = get_new_days(features, {features["date"].iloc[25]}, champion)
+
+    assert new_days.empty
+    assert "date" in new_days.columns
+
+
 def test_nothing_new_twice() -> None:
     features = make_features(30, seed=1)
     champion = make_champion(features["date"].iloc[0])

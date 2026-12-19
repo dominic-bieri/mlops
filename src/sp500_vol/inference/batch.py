@@ -23,7 +23,7 @@ def get_new_days(
     if predicted:
         start = champion.data_end
     unseen = features[features["date"] > start]
-    missing = [day not in predicted for day in unseen["date"]]
+    missing = ~unseen["date"].isin(predicted)
     return unseen[missing].sort_values("date")
 
 
