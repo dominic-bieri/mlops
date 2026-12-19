@@ -14,7 +14,7 @@ A model must be traceable to the exact data it was trained on, BigQuery time tra
 - After each build a read-only snapshot, e.g. `features_20261017_141703` (UTC), with the Git commit as description
 - Checked before the table is replaced: at least 5,000 rows, at most 1 trading day missing (ADR 5)
 - A failed check writes no table and no snapshot
-- Only GitHub Actions builds a snapshot, local code may not be committed
+- Only GitHub Actions writes raw rows, features and snapshots, local code may not be committed
 - `features` stays the current version for inference
 - Training reads the newest snapshot and logs its name, so it can be trained again on the same data
 - Snapshots are kept 90 days, age from the name

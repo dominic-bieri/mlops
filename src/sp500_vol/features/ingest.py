@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 import pandas as pd
 
 from sp500_vol.common.bigquery import BigQueryClient
+from sp500_vol.common.config import is_github_actions
 from sp500_vol.common.log import setup_logging
 from sp500_vol.common.schema import NEW_YORK, SP500_TABLE, VIX_TABLE
 from sp500_vol.features.fred_client import fetch_vix
@@ -62,6 +63,11 @@ def ingest(bq: BigQueryClient, now: datetime) -> None:
     sp500 = fetch_spy(sp500_start, end)
     validate_vix(vix)
     validate_spy(sp500)
+
+    # local code may not be committed (ADR 2)
+    if not is_github_actions():
+        logger.info("local run, nothing written")
+        return
 
     append_new(bq, vix, VIX_TABLE, vix_dates, loaded_at)
     append_new(bq, sp500, SP500_TABLE, sp500_dates, loaded_at)

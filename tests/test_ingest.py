@@ -26,6 +26,12 @@ def bad_spy(start: date, end: date) -> pd.DataFrame:
     )
 
 
+def good_spy(start: date, end: date) -> pd.DataFrame:
+    df = bad_spy(start, end)
+    df["high"] = 511.0
+    return df
+
+
 def failing_spy(start: date, end: date) -> pd.DataFrame:
     raise RuntimeError("Tiingo down")
 
@@ -85,6 +91,28 @@ def test_invalid_data_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
         ingest.ingest(bq, NOW)
 
     assert bq.written_tables == []
+
+
+def test_local_run_writes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    bq = FakeBigQuery()
+    monkeypatch.setattr(ingest, "fetch_vix", fake_vix)
+    monkeypatch.setattr(ingest, "fetch_spy", good_spy)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+
+    ingest.ingest(bq, NOW)
+
+    assert bq.written_tables == []
+
+
+def test_github_run_writes_both_tables(monkeypatch: pytest.MonkeyPatch) -> None:
+    bq = FakeBigQuery()
+    monkeypatch.setattr(ingest, "fetch_vix", fake_vix)
+    monkeypatch.setattr(ingest, "fetch_spy", good_spy)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+
+    ingest.ingest(bq, NOW)
+
+    assert bq.written_tables == ["vix", "sp500"]
 
 
 def test_stored_days_are_not_loaded_again() -> None:
