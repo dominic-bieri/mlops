@@ -45,10 +45,8 @@ def test_metadata_has_baselines_and_train_end_of_served_model() -> None:
     assert set(served["test_mae"]) == {"model", "rv_20d", "har_rv", "vix_scaled"}
 
 
-def make_champion(train_end: date, data_end: date | None = None) -> RegisteredModel:
-    metadata = {"train_end": str(train_end)}
-    if data_end is not None:
-        metadata["data_end"] = str(data_end)
+def make_champion(train_end: date, data_end: date) -> RegisteredModel:
+    metadata = {"train_end": str(train_end), "data_end": str(data_end)}
     return RegisteredModel("9", {}, datetime(2026, 12, 18, tzinfo=UTC), metadata, None)
 
 
@@ -85,11 +83,12 @@ def test_catches_up_missed_days_as_live() -> None:
     assert not backfill.any()
 
 
-def test_older_version_fills_test_period_before_first_live_forecast() -> None:
+def test_fills_test_period_before_first_live_forecast() -> None:
     features = make_features(30, seed=1)
     done = {features["date"].iloc[25]}
+    train_end = features["date"].iloc[19]
 
-    new_days = get_new_days(features, done, make_champion(features["date"].iloc[19]))
+    new_days = get_new_days(features, done, make_champion(train_end, train_end))
     backfill = get_backfill(new_days["date"], done).tolist()
 
     assert len(new_days) == 9
@@ -109,6 +108,7 @@ def test_champion_trained_on_the_newest_day_has_nothing_new() -> None:
 
 def test_nothing_new_twice() -> None:
     features = make_features(30, seed=1)
-    champion = make_champion(features["date"].iloc[0])
+    first_day = features["date"].iloc[0]
+    champion = make_champion(first_day, first_day)
 
     assert get_new_days(features, set(features["date"]), champion).empty

@@ -68,9 +68,6 @@ class RegisteredModel:
 
     @property
     def data_end(self) -> date:
-        # version 9 and older: train_end
-        if "data_end" not in self.metadata:
-            return self.train_end
         return date.fromisoformat(self.metadata["data_end"])
 
     @property

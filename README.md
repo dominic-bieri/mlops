@@ -82,4 +82,4 @@ Start API and UI together with `docker compose up --build`.
 ## Rollback
 
 - For bad code, move the traffic back with `gcloud run services update-traffic sp500-vol-api --region europe-west6 --to-revisions REVISION=100`, the same for `sp500-vol-ui`
-- For a bad model, set the alias `champion` on the previous version of `sp500-vol` in the Model Registry, version 9 or newer
+- For a bad model, set the alias `champion` on the previous version of `sp500-vol` in the Model Registry, version 10 or newer

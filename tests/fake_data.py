@@ -53,6 +53,7 @@ class FakeRegistry:
         metadata = {
             "train_end": train_end,
             "eval_train_end": train_end,
+            "data_end": train_end,
             **get_baselines(train_days),
         }
         created = datetime.now(UTC)

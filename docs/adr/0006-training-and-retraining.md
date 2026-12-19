@@ -36,4 +36,4 @@ Fixed dates (train until 2020, test from 2024) don't work with monthly retrainin
 - A model that beats HAR-RV only on calm days is rejected. Stressed days matter most
 - The served model contains the newest labelled days, but has no test score of its own. Its score is the live error
 - If the features change or the champion is too old, only HAR-RV counts
-- For a rollback, move the alias `champion` back to an older version, version 9 or newer
+- For a rollback, move the alias `champion` back to an older version, version 10 or newer

@@ -117,14 +117,6 @@ def test_served_version_moves_train_end_and_keeps_eval_scores() -> None:
     assert (served.run, served.git_commit, served.snapshot) == ("run-1", "abc", "features_1")
 
 
-def test_version_9_ends_data_at_train_end() -> None:
-    metadata = {"train_end": "2026-12-10", "eval_train_end": "2025-12-01"}
-
-    champion = RegisteredModel("9", {}, CREATED, metadata, None)
-
-    assert champion.data_end == date(2026, 12, 10)
-
-
 def test_load_for_gate_returns_eval_model(monkeypatch: pytest.MonkeyPatch) -> None:
     files = {
         "model.txt": model_text(trees=5),
