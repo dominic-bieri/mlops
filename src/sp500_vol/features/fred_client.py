@@ -28,12 +28,7 @@ def fetch_vix(start: date, end: date) -> pd.DataFrame:
     if not response.ok:
         raise RuntimeError(f"FRED request failed with status {response.status_code}")
 
-    try:
-        observations = response.json()["observations"]
-    except ValueError, KeyError, TypeError:
-        observations = None
-    if not isinstance(observations, list):
-        raise RuntimeError("FRED returned no observations")
+    observations = response.json()["observations"]
     return to_vix_frame(observations)
 
 

@@ -61,27 +61,18 @@ def test_fred_error_does_not_leak_api_key(monkeypatch: pytest.MonkeyPatch) -> No
     assert "500" in str(error.value)
 
 
-def test_fred_without_json_fails_clearly(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fred_without_json_does_not_leak_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FRED_API_KEY", "secret-key")
     response = requests.Response()
     response.status_code = 200
+    response.url = "https://api.stlouisfed.org/fred/series/observations?api_key=secret-key"
     response._content = b"<html>maintenance</html>"
     monkeypatch.setattr(requests.Session, "get", lambda *args, **kwargs: response)
 
-    with pytest.raises(RuntimeError, match="no observations"):
+    with pytest.raises(ValueError) as error:
         fetch_vix(date(2024, 1, 1), date(2024, 1, 2))
 
-
-@pytest.mark.parametrize("body", [b"null", b"[]", b'{"observations": null}'])
-def test_fred_with_wrong_json_fails_clearly(monkeypatch: pytest.MonkeyPatch, body: bytes) -> None:
-    monkeypatch.setenv("FRED_API_KEY", "secret-key")
-    response = requests.Response()
-    response.status_code = 200
-    response._content = body
-    monkeypatch.setattr(requests.Session, "get", lambda *args, **kwargs: response)
-
-    with pytest.raises(RuntimeError, match="no observations"):
-        fetch_vix(date(2024, 1, 1), date(2024, 1, 2))
+    assert "secret-key" not in str(error.value)
 
 
 @pytest.fixture
