@@ -33,7 +33,7 @@ jobs:
           docker pull "$REPOSITORY:main"
           echo "IMAGE=$(docker inspect --format '{{index .RepoDigests 0}}' "$REPOSITORY:main")" >> "$GITHUB_ENV"
 
-      - uses: google-github-actions/auth@v3.0.0
+      - uses: google-github-actions/auth@v3.1.0
         with:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
 
