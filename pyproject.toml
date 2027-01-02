@@ -5,30 +5,30 @@ description = "S&P 500 realized volatility forecast, MLOps HS26"
 requires-python = ">=3.14"
 dependencies = [
     "requests==2.34.2",
-    "pandas==3.1.1",
-    "python-dotenv==1.2.4",
-    "google-cloud-bigquery[pandas]==3.47.0",
-    "numpy==2.5.5",
-    "scikit-learn==1.9.1",
+    "pandas==3.1.2",
+    "python-dotenv==1.2.5",
+    "google-cloud-bigquery[pandas]==3.47.2",
+    "numpy==2.6.0",
+    "scikit-learn==1.10.0",
     "lightgbm==4.7.0",
-    "google-cloud-aiplatform==2.10.0",
-    "google-cloud-storage==3.17.2",
-    "fastapi==0.165.0",
-    "uvicorn==0.55.0",
-    "exchange-calendars==4.13.4",
+    "google-cloud-aiplatform==2.13.0",
+    "google-cloud-storage==3.18.2",
+    "fastapi==0.170.10",
+    "uvicorn==0.58.0",
+    "exchange-calendars==4.13.5",
 ]
 
 # the ui image installs only its group, see Dockerfile
 [dependency-groups]
 ui = [
-    "streamlit==1.67.0",
+    "streamlit==1.69.0",
     "requests==2.34.2",
-    "pandas==3.1.1",
+    "pandas==3.1.2",
 ]
 dev = [
-    "ruff==0.17.6",
+    "ruff==0.17.8",
     "pytest==9.2.0",
-    "httpx2==2.16.2",
+    "httpx2==2.18.4",
 ]
 
 [tool.uv]
